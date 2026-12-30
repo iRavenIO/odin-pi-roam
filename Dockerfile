@@ -1,0 +1,38 @@
+# The guest's image: an unmodified Pi Roam from npm at a pinned version, and this repository's plugin beside it.
+# Pi Roam is made by Earendil and is MIT licensed; its licence travels inside its package. Nothing of its code is
+# changed here: the plugin is a folder Pi Roam loads the way it loads any plugin.
+
+FROM node:26.15.1-bookworm-slim
+
+# Pi Roam starts every process of its own with this Node. It needs glibc (there is no musl build) and libatomic.
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates libatomic1 \
+	&& rm -rf /var/lib/apt/lists/*
+
+# The pinned tree of image/package-lock.json. No install script runs: esbuild's platform binary comes as a package of
+# its own and the two WebAssembly modules ship in theirs.
+COPY image/package.json image/package-lock.json /opt/pi-roam/
+RUN cd /opt/pi-roam \
+	&& npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+	&& npm cache clean --force
+
+# The plugin as a folder source. Nothing else may lie in that folder: Pi Roam refuses to build a plugin that holds a
+# node_modules of its own.
+COPY plugins/odin-sign-in /opt/odin-sign-in
+COPY LICENSE /LICENSE
+
+# The image's own user (1000) runs it. /data is where the chart mounts the volume; the data directory is /data/pi, and
+# the key of Pi Roam's file vault is written beside it, on the same volume.
+RUN ln -s /opt/pi-roam/node_modules/.bin/pi-roam /usr/local/bin/pi-roam \
+	&& chmod 644 /LICENSE \
+	&& mkdir -p /data \
+	&& chown node:node /data
+
+LABEL org.opencontainers.image.title="odin-pi-roam" \
+	org.opencontainers.image.description="An unmodified Pi Roam with the odin.sign-in plugin, as a guest of an Odin installation" \
+	org.opencontainers.image.licenses="Apache-2.0"
+
+ENV HOME=/home/node
+USER 1000:1000
+EXPOSE 8080
+ENTRYPOINT ["pi-roam"]

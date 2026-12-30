@@ -1,0 +1,16 @@
+{
+	"name": "@iravenio/odin-sign-in",
+	"version": "0.1.0",
+	"description": "Signs people in with the Heimdall of an Odin installation and mirrors that installation's users and groups into this Pi.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "Apache-2.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	}
+}

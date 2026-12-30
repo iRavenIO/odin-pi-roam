@@ -1,0 +1,11 @@
+{
+	"name": "odin-pi-roam-image",
+	"version": "0.1.0",
+	"private": true,
+	"description": "What the guest's image installs: an unmodified Pi Roam from npm.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"dependencies": {
+		"@earendil-works/pi-roam": "1.12.0"
+	}
+}
