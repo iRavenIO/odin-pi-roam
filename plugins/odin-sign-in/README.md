@@ -3,7 +3,8 @@
 The Pi Roam plugin `odin.sign-in`: it makes an Odin installation the source of this Pi's people and groups.
 
 - **Sign in with Odin.** People sign in through the installation's Heimdall (OpenID Connect, authorization code with
-  PKCE). The plugin contributes the sign-in provider `odin`, served under `/_pi-roam/sign-in/odin/`.
+  PKCE). Opening the homepage while signed out starts Odin sign-in automatically. The direct sign-in address is
+  `/_pi-roam/sign-in/odin/`.
 - **People and groups follow Odin.** Every few minutes the plugin reads Heimdall's users and groups and reconciles one
   roster scope: Pi Roam makes a person for every user, renames them with the user, and removes the person of a user
   that is gone (which ends that person's sign-ins). Suspended users keep their person and lose every sign-in. Heimdall's

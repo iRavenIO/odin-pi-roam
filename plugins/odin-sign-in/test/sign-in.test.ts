@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
+import { createContext, runInContext } from "node:vm";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { type TestThings, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { CLIENT_ID } from "./stand-in.ts";
@@ -24,6 +25,40 @@ after(async () => {
 });
 
 const store = (): Promise<TestThings> => thingsStore(world.server.host, world.context);
+
+it("starts Odin sign-in only on a signed-out homepage", async () => {
+	const page = await fetch(world.pi);
+	assert.equal(page.status, 200);
+	const bootstrap = (await page.text()).match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+	assert.ok(bootstrap, "Pi Roam serves its head bootstrap");
+	for (const [pathname, session, expected] of [
+		["/", null, ["/_pi-roam/sign-in/odin/"]],
+		["/", "existing-sign-in", []],
+		["/_pi-roam/sign-in/odin/callback", null, []],
+	] as const) {
+		const redirects: string[] = [];
+		const context = createContext({
+			localStorage: { getItem: () => session },
+			location: { pathname, replace: (target: string) => redirects.push(target) },
+			document: {
+				currentScript: { nonce: "test" },
+				createElement: () => ({ text: "" }),
+				documentElement: { setAttribute: () => {} },
+				head: {
+					append({ text }: { text: string }) {
+						try {
+							runInContext(text, context);
+						} catch {
+							// A browser reports an inline script's error without interrupting the calling script.
+						}
+					},
+				},
+			},
+		});
+		runInContext(bootstrap, context);
+		assert.deepEqual(redirects, expected, pathname);
+	}
+});
 
 it("sends the browser to Heimdall with PKCE", async () => {
 	const answer = await fetch(`${world.pi}/_pi-roam/sign-in/odin/`, { redirect: "manual" });

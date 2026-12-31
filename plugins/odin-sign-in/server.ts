@@ -5,6 +5,7 @@ import { type Context, contribute, defineFacet, reportError } from "@earendil-wo
 import {
 	ConfigFiles,
 	configFile,
+	PageHeadScripts,
 	People,
 	type PluginGroupSource,
 	PluginGroupSources,
@@ -18,6 +19,11 @@ import { odinProvider } from "./sign-in.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(ConfigFiles, [OdinFile]);
+	self.contribute(PageHeadScripts, {
+		when: "signedOut",
+		// The callback hands over the session from a different path. Leave it and all deep links alone.
+		source: 'if (location.pathname === "/") location.replace("/_pi-roam/sign-in/odin/");',
+	});
 	contribute(host, odinSignInPlugin.id("odin"), (own) => {
 		const file = configFile(own, OdinFile);
 		let settings: OdinSettings | undefined;
