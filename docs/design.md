@@ -65,11 +65,10 @@ owner link, the device link and the invite page. What is done instead:
 
 ## 5. Administrators
 
-The wish: an administrator of Odin is an administrator in Pi Roam, with nothing set by hand.
-
-A Pi has one owner, and roles at its root (Global). The plan is that the plugin passes Heimdall's administrators as a
-group, and that group holds Admin at Global. How the group gets that role without a person clicking (the config
-file's `kinds`, or the owner's first sign-in done by the installer) is open.
+A Pi has one owner. Heimdall groups mirror membership, not role grants. The public `Workspace.setRole` API needs Share
+authority at the target. An owner-side grant to a mirrored group was verified over WebSocket; a group member could
+open a private session and a signed-in non-member was refused. No supported background authority for automatic role
+provisioning has been established.
 
 An owner and an Admin at Global see every place, the private ones too. One Pi for a whole organization therefore
 gives its administrators sight of everything. One Pi per team is the smaller unit.
