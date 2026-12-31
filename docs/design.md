@@ -1,8 +1,8 @@
 # Pi Roam as a guest of Odin: design
 
-29 December 2026. Read for this page: Pi Roam's source at `earendil-works/pi`, commit `d5c6ac0` (`apps/roam`,
-version 1.12.0, and `packages/chord`), mostly the READMEs of its plugins and the contracts they export. Nothing was
-run and no plugin was written. "Not checked" at the end lists what this page assumes.
+This is the original design, based on Pi Roam 1.12.0 (`earendil-works/pi`, commit `d5c6ac0`, `apps/roam` and
+`packages/chord`). The open questions below describe what had not been checked when it was written.
+See the [Phase 1 handoff](phase-1.md) for what is implemented, current verification, and remaining work.
 
 ## 1. Goal
 
