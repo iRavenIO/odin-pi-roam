@@ -68,6 +68,9 @@ The image carries these unchanged, by SHA-256 (`image/plugins.sh`). None is load
 | `dir:/opt/plugins/stack/plugins/pi-roam-automations` | [Automations](https://github.com/Yoliani/pi-roam-stack) `78f42c9` | MIT | work on a clock, and reminders |
 | `dir:/opt/plugins/stack/plugins/pi-roam-captains` | Captains, same repository | MIT | long-lived agents |
 
+Pi Roam builds every plugin at its start. With all of these it needed 3 GiB for that and 0.4 GiB afterwards, so give the
+guest a memory limit of 4Gi.
+
 Each keeps its data in Pi Roam's own store, under its own rules. Turned off, its data stays there.
 
 ## Saga
