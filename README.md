@@ -5,7 +5,7 @@ with Odin's sign-in (Heimdall), models come from Odin's gateway (Huginn), and th
 configures it.
 
 Pi Roam is made by Earendil and is MIT licensed. This repository changes none of its code. Everything here is a
-Pi Roam plugin, installed the way Pi Roam installs any plugin, plus the image that carries it and the notes on how
+Pi Roam plugin, installed the way Pi Roam installs any plugin, plus the image that carries them and the notes on how
 the chart sets it up.
 
 **State:** The sign-in plugin and image are tested, and the shared Helm chart is in
@@ -24,8 +24,9 @@ first guest built this way.
 | Piece | What it does | Odin service | State |
 |---|---|---|---|
 | `plugins/odin-sign-in` | A Pi Roam sign-in provider: sign in with Heimdall, and Odin's users and groups are this Pi's roster | Heimdall | built, tested |
+| `plugins/odin-desktop` | [Desktop](plugins/odin-desktop/README.md): a workspace for business work beside Coding | | built, tested |
 | Model provider config | Points Pi Roam at the gateway, no plugin needed | Huginn | in the chart block |
-| Image | An unmodified Pi Roam 1.12.0 with the plugin beside it | | `Dockerfile` |
+| Image | An unmodified Pi Roam 1.12.0 with both plugins and those [below](#plugins-of-others) beside it | | `Dockerfile` |
 | Chart values | Installs Pi Roam, the plugin and the locked settings | asgard | `guests.piRoam` |
 | Agent execution traces | One facts-only trace per run with child spans for turns, tools and model requests | Saga | opt-in |
 | Knowledge and memory | Personal and explicitly shared knowledge; does not replace Pi Roam's session store | Muninn | read only, off by default, in `plugins/odin-sign-in` |
@@ -50,8 +51,25 @@ docker build -t registry.example.org/iraven/pi-roam:1.12.0-0.1.0 .
 ```
 
 The image is Node 26.15.1 on Debian slim, the pinned tree of `image/package-lock.json`, and the plugin at
-`/opt/odin-sign-in`. It runs as user 1000 and its entrypoint is `pi-roam`; the chart passes
+`/opt/odin-sign-in`, with Desktop at `/opt/odin-desktop`. It runs as user 1000 and its entrypoint is `pi-roam`; the chart passes
 `server --dir /data/pi --host 0.0.0.0 --port 8080 --public-host <host>`. Pin it by digest in the chart's values.
+
+## Plugins of others
+
+The image carries these unchanged, by SHA-256. None is loaded until an installation names it in `plugins.sources` of its
+`pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code: read a new version before the
+Dockerfile takes it.
+
+| Source for `pi.json` | Plugin | Licence | Gives |
+|---|---|---|---|
+| `dir:/opt/odin-desktop` | Desktop, of this repository | Apache-2.0 | the workspace that shows the others |
+| `dir:/opt/plugins/wizards-apps` | [Wizards apps](https://github.com/matthias/pi-roam-wizards-apps) 0.1.4 | MIT, figures CC BY 4.0 | Organization, Contacts, Offers, Invoices, Projects, Tasks, Time, Knowledge |
+| `dir:/opt/plugins/connections` | [Connections](https://github.com/matthias/pi-roam-connections) `f87a62e` | MIT | Google, Outlook, GitHub, Slack and others, each person's own accounts |
+| `dir:/opt/plugins/calendar` | [Calendar](https://github.com/monk3yd/pi-roam-calendar) `2d3c40f` | MIT | a calendar with its own events and ICS feeds |
+| `dir:/opt/plugins/stack/plugins/pi-roam-automations` | [Automations](https://github.com/Yoliani/pi-roam-stack) `78f42c9` | MIT | work on a clock, and reminders |
+| `dir:/opt/plugins/stack/plugins/pi-roam-captains` | Captains, same repository | MIT | long-lived agents |
+
+Each keeps its data in Pi Roam's own store, under its own rules. Turned off, its data stays there.
 
 ## Saga
 

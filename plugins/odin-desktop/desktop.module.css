@@ -1,0 +1,162 @@
+/* Desktop's frame and its two own pages. Elanor's tokens only. */
+
+.app {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.sidebar {
+	inline-size: 17rem;
+	padding-inline: 0;
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.navigation,
+.group,
+.page,
+.today,
+.today > section {
+	display: flex;
+	flex-direction: column;
+}
+
+.navigation {
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+/* Ordinary screens stand off the sidebar, as Coding's do; a session's run to the edges. */
+.hosted {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+}
+
+/* The start composer places itself by the height of its screen. */
+.start {
+	flex: 1;
+	container-type: size;
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+.groupTitle {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+	font-weight: 500;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.row > svg {
+	flex: none;
+}
+
+.rowName {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.add {
+	justify-content: start;
+}
+
+.drawer {
+	overflow-y: auto;
+}
+
+.hidden {
+	position: absolute;
+	clip-path: inset(50%);
+}
+
+.page,
+.today {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 56rem;
+	margin-inline: auto;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-x-large);
+}
+
+.today > section {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.cards {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	grid-template-columns: minmax(0, 1fr);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.card {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: 0.5rem;
+	color: inherit;
+	text-decoration: none;
+}
+
+.card:hover {
+	border-color: var(--semantic-color-text-secondary);
+}
+
+.request {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: 0.5rem;
+}
+
+.source {
+	display: block;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cardTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.quiet {
+	flex: none;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}

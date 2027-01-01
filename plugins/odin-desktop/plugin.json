@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "odin.desktop",
+	"version": "0.1.0",
+	"title": "Desktop",
+	"description": "A workspace for business work beside Coding: today, an inbox, the company's apps and chats with agents that have no coding tools.",
+	"icon": "apps",
+	"requires": ["pi.coding", "pi.control", "pi.sessions", "pi.terminals", "pi.tools", "pi.transcript"]
+}
