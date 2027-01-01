@@ -1,6 +1,7 @@
 # Pi Room Phase 1 handoff
 
-Phase 1 is in progress. This guide describes the local verification baseline, not a production deployment report.
+Phase 1 is in progress and limited to the native Odin services: Heimdall, Huginn, Muninn and Saga. Third-party plugins
+and personal account connectors are out of scope. This guide records development verification, not a production rollout.
 
 ## Repository boundaries
 
@@ -11,10 +12,10 @@ Phase 1 is in progress. This guide describes the local verification baseline, no
 ## Verified locally
 
 - Two active, non-admin users sign in through the Heimdall fixture and resolve to distinct Pi Roam people. The owner uses the supported `Workspace.setRole` API over WebSocket to grant Viewer on a private session to a mirrored group. The member can subscribe to workspace info and has a session read tick; a non-member is denied. Ongoing access after revocation, file access and agent-tool isolation need separate checks.
-- On Node 26.15.1, the latest project check and all eight focused sign-in tests passed in the Phase 1 working tree. A previous run of both sign-in and roster passed 14 tests. This documentation branch does not carry the new private-session regression. Asgard's Helm lint and render checks passed. The broader local Odin proof passed installation, upgrade and rollback, but restore timed out. A separate kind attempt ended during readiness and image loading, before the guest was applied.
-- The pinned Kanban candidate passed five role and storage tests on Pi Roam 1.12.0. In an offline device-policy test, it loaded without a manual install and a board survived a server restart. In the locked policy, an ordinary user and worker were denied the plugin control API, and an owner's lookup of an unapproved source was refused. Helm delivery and pod/PVC restart remain unverified.
-- Two Connections tests passed with synthetic Google responses, covering owner-only Gmail tooling and denial in shared chats. The membership-change-during-approval test did not pass before the run timed out. No third-party connector is approved for deployment.
-- Independent service tests passed: Huginn applied group caps and user rules and refused unknown users; Muninn enforced personal ownership and shared read access; Saga preserved trace parents, status and duration. These do not verify Pi Room adapters. Saga accepts content if sent, so a Pi Room exporter must emit only approved metadata.
+- Asgard's Helm lint and render checks passed. The broader local Odin proof passed installation, upgrade and rollback, but restore timed out. A separate kind attempt ended during readiness and image loading, before the guest was applied.
+- The existing Odin adapter can now report facts-only Saga traces. A real Pi Roam worker, synthetic model and code-mode tool produced one run trace containing two turns, model requests and a tool step, with no prompt, reply or tool data. The project check and all nine focused Saga and sign-in tests passed. The opt-in Helm policy uses a separate `saga.ingest` Secret; lint and render checks passed. This documentation branch does not contain the adapter code, and it has not been deployed.
+- Independent service tests passed: Huginn applied group quotas and user rules and refused unknown users; Muninn enforced personal ownership and shared read access. Pi Room still uses Huginn's installation-wide credential, and has no Muninn adapter.
+- Third-party candidates were examined in disposable fixtures only. None is approved for this delivery.
 
 After [installing the development dependencies](../README.md#develop), run from this repository:
 
@@ -37,7 +38,7 @@ charts/odin/tests/render.sh charts/proof/north.yaml
 ## Continue here
 
 1. Extend the two-user fixture to check private files and agent-tool execution. Check that revocation ends access for an already open client. Heimdall owns identity and group membership; granting a workspace role remains a separate owner action.
-2. Carry the proven device policy into a local Helm test profile with pinned Kanban as the sole board candidate. Test board permissions and persistence across a pod restart. Test connectors independently with synthetic provider responses before using real accounts. Heimdall Google sign-in does not grant mail or calendar access.
-3. Keep Huginn model configuration managed by the deployment. Validate user attribution and service identities without passing gateway credentials to the browser or a worker. For Muninn, test personal and shared knowledge against its supported access controls, without replacing Pi Roam session storage. For Saga, test one execution trace per run with child spans and no prompt, tool payload or document content by default.
-4. In a disposable local cluster and a fresh kubeconfig, verify the guest install, rollout, retained state, rollback and restore. Test the first-run manual steps using throwaway identities. Keep production and real accounts out of the proof.
+2. Keep Huginn model configuration managed by the deployment. Validate user attribution and service identities without passing a broad impersonation credential to the browser or agent. For Muninn, authorize the actual user and test personal and shared data boundaries without replacing Pi Roam session storage. Do not treat a worker's self-asserted user ID as verified identity.
+3. Saga exports only run, turn, model-request and tool timing and status after a run ends; unreported runs are not replayed after a worker crash. Native Huginn spans remain separate. Verify the configured image and key scopes before enabling the exporter.
+4. Verify the guest rollout and retained state before deploying the complete scoped release. Keep production accounts out of automated fixtures.
 5. Update verified results and resume instructions after each slice. Keep failed or incomplete checks visible. Do not store credentials, user data or private deployment configuration in this repository.
