@@ -56,9 +56,8 @@ The image is Node 26.15.1 on Debian slim, the pinned tree of `image/package-lock
 
 ## Plugins of others
 
-The image carries these unchanged, by SHA-256. None is loaded until an installation names it in `plugins.sources` of its
-`pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code: read a new version before the
-Dockerfile takes it.
+The image carries these unchanged, by SHA-256 (`image/plugins.sh`). None is loaded until an installation names it in `plugins.sources` of its
+`pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code: read a new version before it goes in there.
 
 | Source for `pi.json` | Plugin | Licence | Gives |
 |---|---|---|---|
