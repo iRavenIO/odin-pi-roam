@@ -4,7 +4,8 @@
 # changed here: the plugin is a folder Pi Roam loads the way it loads any plugin.
 
 FROM node:26.15.1-bookworm-slim AS plugins
-COPY image/plugins.sh /tmp/plugins.sh
+RUN apt-get update && apt-get install -y --no-install-recommends patch
+COPY image/plugins.sh image/connections-web-return.patch /tmp/
 RUN sh /tmp/plugins.sh /opt/plugins
 
 FROM node:26.15.1-bookworm-slim
@@ -21,7 +22,7 @@ RUN cd /opt/pi-roam \
 	&& npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 	&& npm cache clean --force
 
-# Plugins of other makers, unchanged, each with its licence in its folder. An installation loads those it names in
+# Plugins of other makers, unchanged but for the one patch of image/, each with its licence in its folder. An installation loads those it names in
 # pi.json.
 COPY --from=plugins /opt/plugins /opt/plugins
 
