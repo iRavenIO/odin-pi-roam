@@ -2,22 +2,31 @@
 // token into a Pi Roam sign-in. The token reaches the page the way Pi Roam's own link pages hand one over: the page
 // asks for it once and keeps it in the origin's storage.
 
-import { type Context, type PersonId, type Reference, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { type Context, type Reference, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import type { HttpRequest, HttpResponse, People } from "@earendil-works/pi-roam/v1/server";
+import type { OAuthReturnHandler } from "@earendil-works/pi-roam/v1/server/auth";
 import type { SignInFlow, SignInProvider } from "@earendil-works/pi-roam/v1/server/sign-in";
-import type { OdinSettings } from "./config.ts";
+import { type OdinSettings, sameInstallation } from "./config.ts";
+import type { DeviceGuard } from "./device.ts";
 import { messages } from "./messages.ts";
-import { ATTEMPT_MS, Attempts, type Claims, HANDOVER_MS, newId, newVerifier, type Oidc } from "./oidc.ts";
-import { PROVIDER, type RosterSync } from "./roster.ts";
+import { ATTEMPT_MS, Attempts, type Claims, HANDOVER_MS, newId, newVerifier, type Oidc, OidcError } from "./oidc.ts";
+import { boundTo, PROVIDER, type RosterSync } from "./roster.ts";
 
 /** Where the provider's routes live, and where Heimdall sends the browser back to. */
 const PREFIX = "/_pi-roam/sign-in/odin/";
-const CALLBACK = `${PREFIX}callback`;
+/** The one address of this Pi that Heimdall sends a browser back to, for a sign-in and for a consent. */
+export const CALLBACK = `${PREFIX}callback`;
 const HANDOVER = `${PREFIX}token`;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /** What one attempt keeps between its start and its callback. */
-type Pending = { readonly nonce: string; readonly verifier: string; readonly redirectUri: string };
+type Pending = {
+	/** The installation that was asked: the code and the verifier are for it alone. */
+	readonly baseURL: string;
+	readonly nonce: string;
+	readonly verifier: string;
+	readonly redirectUri: string;
+};
 
 /** What a callback came to: a sign-in, or why none was issued. */
 type Outcome =
@@ -31,6 +40,9 @@ export type SignInDeps = {
 	readonly roster: RosterSync;
 	readonly flow: Reference<typeof SignInFlow>;
 	readonly people: Reference<typeof People>;
+	readonly device: DeviceGuard;
+	/** Takes a browser's return that is not a sign-in's: a running consent's, matched by its state. */
+	readonly received: OAuthReturnHandler["receive"];
 	readonly report: (what: string, error: unknown, context: Context) => void;
 };
 
@@ -51,7 +63,7 @@ export function odinProvider(deps: SignInDeps): SignInProvider {
 					const verifier = newVerifier();
 					const redirectUri = `${request.origin}${CALLBACK}`;
 					// The attempt's id is the state: one look at the callback spends it.
-					const state = attempts.put({ nonce, verifier, redirectUri }, ATTEMPT_MS);
+					const state = attempts.put({ baseURL: settings.baseURL, nonce, verifier, redirectUri }, ATTEMPT_MS);
 					const to = deps.oidc.authorize(endpoints, {
 						clientId: settings.clientId,
 						redirectUri,
@@ -68,15 +80,20 @@ export function odinProvider(deps: SignInDeps): SignInProvider {
 			"GET /callback": async (request, context) => {
 				const settings = deps.settings();
 				if (settings === undefined) return page(request.nonce, messages("notConfigured"));
+				const consent = deps.received({ origin: request.origin, path: CALLBACK, query: request.query });
+				if (consent !== "invalid")
+					return page(request.nonce, messages(consent === "received" ? "muninnReceived" : "muninnDenied"));
 				if (request.query.get("error") !== null) return page(request.nonce, messages("refused"));
 				const state = request.query.get("state");
 				const code = request.query.get("code");
 				const pending = state === null ? undefined : attempts.take(state);
-				if (pending === undefined || code === null || state === null)
+				if (pending === undefined || code === null || state === null || pending.baseURL !== settings.baseURL)
 					return page(request.nonce, messages("failed"));
 				try {
 					const endpoints = await deps.oidc.endpoints(settings.baseURL);
-					const token = await deps.oidc.exchange(endpoints, {
+					// The look takes its time: another installation may be configured by now.
+					if (deps.settings()?.baseURL !== pending.baseURL) return page(request.nonce, messages("failed"));
+					const { identity } = await deps.oidc.exchange(endpoints, {
 						clientId: settings.clientId,
 						redirectUri: pending.redirectUri,
 						state,
@@ -84,7 +101,7 @@ export function odinProvider(deps: SignInDeps): SignInProvider {
 						verifier: pending.verifier,
 						code,
 					});
-					const claims = await deps.oidc.claims(token, {
+					const claims = await deps.oidc.claims(identity, {
 						issuer: endpoints.issuer,
 						clientId: settings.clientId,
 						nonce: pending.nonce,
@@ -121,12 +138,25 @@ async function signIn(
 ): Promise<Outcome> {
 	const subject = claims.sub;
 	const label = browserLabel(request.headers.get("user-agent"));
+	// The claims are one installation's, judged by one policy. Every wait may outlast both, so this comes right before
+	// whatever binds an identity, admits a person or issues a sign-in.
+	const stillAsked = () => {
+		if (!sameInstallation(deps.settings(), settings))
+			throw new OidcError("the settings changed while the sign-in was under way");
+	};
+	stillAsked();
 	if (settings.ownerBinding === "heimdall-owner" && claims.role === "owner") {
 		// Heimdall's owner becomes this Pi's owner, once: a Pi whose owner is bound to another Odin identity keeps it.
 		const owner = await deps.people.owner({}, context);
 		const bound = await boundTo(deps.flow, owner.person, context);
 		if (bound.length > 0 && !bound.includes(subject)) return { kind: "not-owner" };
-		if (bound.length === 0) await deps.flow.identify({ provider: PROVIDER, subject, person: owner.person }, context);
+		if (bound.length === 0) {
+			stillAsked();
+			await deps.flow.identify({ provider: PROVIDER, subject, person: owner.person }, context);
+			// This device is closed to the owner's sessions until a pass has found the owner bound.
+			await deps.roster.syncNow(context);
+		}
+		stillAsked();
 		const done = await deps.flow.complete(
 			{ provider: PROVIDER, subject, name: owner.name, makes: "none", label, kind: "browser" },
 			context,
@@ -136,17 +166,24 @@ async function signIn(
 	// Only people of Odin's roster enter: one that is not enrolled yet asks for a pass first.
 	if ((await deps.flow.personOf({ provider: PROVIDER, subject }, context)) === null)
 		await deps.roster.syncNow(context);
+	let person = await deps.flow.personOf({ provider: PROVIDER, subject }, context);
+	const owner = (await deps.people.owner({}, context)).person;
+	// With nobody bound, a pass enrolls an identity that was bound to this Pi's owner as a person of its own.
+	if (person === owner && settings.ownerBinding === "none") {
+		await deps.roster.syncNow(context);
+		person = await deps.flow.personOf({ provider: PROVIDER, subject }, context);
+	}
+	if (person === null) return { kind: "refused" };
+	// An identity bound to this Pi's owner that is not Heimdall's owner any more.
+	if (person === owner) return { kind: "not-owner" };
+	stillAsked();
+	await deps.device.admit(person, context);
+	stillAsked();
 	const done = await deps.flow.complete(
 		{ provider: PROVIDER, subject, name: nameOf(claims), makes: "none", label, kind: "browser" },
 		context,
 	);
 	return done.kind === "signed-in" ? { kind: "token", token: done.issued.token } : { kind: "refused" };
-}
-
-/** The subjects of provider `odin` that are identities of person `person`. */
-async function boundTo(flow: Reference<typeof SignInFlow>, person: PersonId, context: Context): Promise<string[]> {
-	const found = await flow.identities.ofPerson.page({ person }, 100, context);
-	return found.items.filter((identity) => identity.provider === PROVIDER).map((identity) => identity.subject);
 }
 
 /** The name a new person would get: the token's, else its address, else its subject; at most 200 characters. */

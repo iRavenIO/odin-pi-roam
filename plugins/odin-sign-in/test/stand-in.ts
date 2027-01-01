@@ -1,14 +1,11 @@
-// A stand-in for Heimdall: the OpenID Connect surface the plugin uses, and the users and groups it reads. It signs
-// identity tokens with a key of its own and publishes it, and it checks the PKCE verifier of every code it answers.
+// A stand-in for an installation at two addresses. The public one has the OpenID Connect surface the plugin uses: it signs
+// identity tokens with a key of its own and publishes it, and it checks the PKCE verifier of every code it answers. The
+// other is the proxy that holds the installation's keys: the users, the groups and Saga's door for spans are there alone.
 
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 export const CLIENT_ID = "cli_pi_roam";
-export const KEY = "odk_01jh0000000000000000000000_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
 
 export type StandInUser = {
 	id: string;
@@ -39,16 +36,20 @@ export type StandIn = {
 	readonly origin: string;
 	readonly issuer: string;
 	readonly jwks: string;
-	/** A file that holds `KEY`. */
-	readonly keyFile: string;
+	/** The address of the proxy. */
+	readonly serviceURL: string;
 	users: StandInUser[];
 	groups: StandInGroup[];
 	next: Identity;
 	tamper: Tamper;
 	/** True: the users and the groups answer 503. */
 	down: boolean;
+	/** The list of users waits for `release`; `asked` resolves once somebody wants it. */
+	holdUsers(): { readonly asked: Promise<void>; readonly release: () => void };
 	/** Every authorization request it saw. */
 	readonly seen: Authorization[];
+	/** The body of every post of spans. */
+	readonly traces: string[];
 	/** An identity token for `claims`, signed with its key. */
 	sign(claims: Record<string, unknown>): Promise<string>;
 	/** A new key under the same id: what a key replaced without a new id looks like. */
@@ -58,15 +59,13 @@ export type StandIn = {
 
 type Code = { clientId: string; redirectUri: string; nonce: string; challenge: string };
 
-/** Starts the stand-in on a port of its own. */
+/** Starts the stand-in on two ports of its own. */
 export async function startStandIn(): Promise<StandIn> {
 	let pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 	let jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
 	const kid = "stand-in";
 	const codes = new Map<string, Code>();
-	const folder = await mkdtemp(join(tmpdir(), "odin-stand-in-"));
-	const keyFile = join(folder, "key");
-	await writeFile(keyFile, KEY);
+	let held: { readonly asked: () => void; readonly released: Promise<void> } | undefined;
 
 	const sign = async (claims: Record<string, unknown>): Promise<string> => {
 		const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -83,34 +82,40 @@ export async function startStandIn(): Promise<StandIn> {
 		origin: "",
 		issuer: "",
 		jwks: "",
-		keyFile,
+		serviceURL: "",
 		users: [],
 		groups: [],
 		next: { sub: "usr_nobody" },
 		tamper: undefined,
 		down: false,
+		holdUsers: () => {
+			const asked = Promise.withResolvers<void>();
+			const released = Promise.withResolvers<void>();
+			held = { asked: asked.resolve, released: released.promise };
+			const release = () => {
+				held = undefined;
+				released.resolve();
+			};
+			return { asked: asked.promise, release };
+		},
 		seen: [],
+		traces: [],
 		sign,
 		rotate: async () => {
 			pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 			jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
 		},
 		close: async () => {
-			await new Promise<void>((resolve) => server.close(() => resolve()));
+			for (const server of [site, proxy]) await new Promise<void>((resolve) => server.close(() => resolve()));
 		},
 	};
 
-	const server = createServer((request, response) => {
-		handle(request, response).catch(() => {
-			response.writeHead(500, { "content-type": "application/json" }).end('{"error":"server_error"}');
-		});
-	});
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	const port = typeof address === "object" && address !== null ? address.port : 0;
-	const origin = `http://127.0.0.1:${port}`;
+	const site = serve(handle);
+	const proxy = serve(handleKeyed);
+	const origin = await listen(site);
 	Object.assign(standIn, {
 		origin,
+		serviceURL: await listen(proxy),
 		issuer: `${origin}/heimdall`,
 		jwks: `${origin}/heimdall/.well-known/jwks.json`,
 	});
@@ -190,20 +195,52 @@ export async function startStandIn(): Promise<StandIn> {
 				id_token: `${parts[0]}.${parts[1]}.${signature.toString("base64url")}`,
 			});
 		}
+		json(404, { error: "not_found" });
+	}
+
+	async function handleKeyed(request: IncomingMessage, response: ServerResponse): Promise<void> {
+		const url = new URL(request.url ?? "/", standIn.serviceURL);
+		const json = (status: number, value: unknown) => {
+			response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+		};
+		// The proxy would replace it; the plugin has none to send.
+		if (request.headers.authorization !== undefined) return json(400, { error: "unexpected_authorization" });
 		if (url.pathname === "/heimdall/v1/users" || url.pathname === "/heimdall/v1/groups") {
-			if (request.headers.authorization !== `Bearer ${KEY}`) return json(401, { error: "invalid_key" });
 			if (standIn.down) return json(503, { error: "store_unavailable" });
 			if (url.pathname === "/heimdall/v1/groups") return json(200, { groups: standIn.groups });
+			if (held !== undefined) {
+				held.asked();
+				await held.released;
+			}
 			const limit = Number(url.searchParams.get("limit") ?? "200");
 			const from = Number(url.searchParams.get("cursor") ?? "0");
 			const page = standIn.users.slice(from, from + limit);
 			const next = from + page.length;
 			return json(200, { users: page, next_cursor: next < standIn.users.length ? String(next) : null });
 		}
+		if (url.pathname === "/saga/v1/spans" && request.method === "POST") {
+			standIn.traces.push(await text(request));
+			return json(202, { accepted: 1 });
+		}
 		json(404, { error: "not_found" });
 	}
 
 	return standIn;
+}
+
+function serve(handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>): Server {
+	return createServer((request, response) => {
+		handle(request, response).catch(() => {
+			response.writeHead(500, { "content-type": "application/json" }).end('{"error":"server_error"}');
+		});
+	});
+}
+
+/** Starts `server` on a free port; its address. */
+async function listen(server: Server): Promise<string> {
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	return `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;
 }
 
 async function text(request: IncomingMessage): Promise<string> {
