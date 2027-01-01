@@ -187,7 +187,7 @@ On this machine, with Node 26.15.1 and the npm package of Pi Roam 1.12.0:
 1. Pi Roam started with `--dir ... --host 0.0.0.0 --port 8080 --public-host <name>`; a folder-source plugin loaded
    with no npm and no git; the guest's host answered 200, an unknown host 403, and loopback with a forwarded header
    403; the file vault's key was written beside the data directory; a parent directory with mode 0777 was refused and
-   one with mode 1777 accepted; `models.json` with a custom model was kept; an owner link was
+   one with mode 1777 accepted; `models.json` with a `!cat` key and a custom model was kept; an owner link was
    redeemed with `curl`.
 2. The plugin's tests (`npm test`, 24 tests): the PKCE challenge and the single use of a state; the check of an
    identity token (issuer, audience, nonce, expiry, signature, a key replaced under its id); the roster (people made,
@@ -196,7 +196,7 @@ On this machine, with Node 26.15.1 and the npm package of Pi Roam 1.12.0:
    token, a spent state, a subject outside the roster, Heimdall's owner bound to Pi Roam's owner).
 3. The image, built with Docker on this machine and started as the chart starts it (`server --dir /data/pi --host
    0.0.0.0 --port 8080 --public-host <name>`, a volume at `/data`, a read-only root, `/tmp` and the home as empty
-   folders, the three files in `/etc/pi` as root's), beside a stand-in for Heimdall:
+   folders, the three files in `/etc/pi` as root's, the key at `/run/odin/key`), beside a stand-in for Heimdall:
    - the guest answered its own host with 200, another host with 403, and a loopback host from outside with 403;
    - the plugin redirected to Heimdall with PKCE, a user of the roster signed in and the token worked, a subject outside
      the roster was refused, Heimdall's owner signed in, and a suspended user's sign-in ended at the next pass;

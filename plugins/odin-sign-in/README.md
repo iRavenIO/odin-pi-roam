@@ -51,8 +51,9 @@ device policy's file is the one in force. It holds no secret, and names none: se
 
 ## The installation's keys
 
-This plugin never holds a key of the installation. It sends the requests that need one to `serviceURL`, without a key.
-There a proxy outside Pi Roam's container adds it, and lets through:
+This plugin never holds a key of the installation. What an agent runs on This device runs as the server's own user and
+reads whatever the server can read, so a key in Pi Roam's container is a key in every agent's hands. The plugin sends the
+requests that need one to `serviceURL`, without a key. There a proxy outside that container adds it, and lets through:
 
 | Request | The key's scope |
 |---|---|
