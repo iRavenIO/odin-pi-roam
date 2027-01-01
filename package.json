@@ -17,7 +17,7 @@
 	},
 	"scripts": {
 		"format": "biome check --write plugins",
-		"check": "tsc -p . && biome check --error-on-warnings plugins && pi-roam plugin check plugins/odin-sign-in",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"plugins/odin-sign-in/test/*.test.ts\""
+		"check": "tsc -p . && biome check --error-on-warnings plugins && pi-roam plugin check plugins/odin-sign-in && pi-roam plugin check plugins/odin-desktop",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"plugins/*/test/*.test.ts\""
 	}
 }

@@ -1,0 +1,16 @@
+{
+	"name": "@iravenio/odin-desktop",
+	"version": "0.1.0",
+	"description": "A workspace for business work beside Coding: today, an inbox, the company's apps and chats with agents that have no coding tools.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "Apache-2.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	}
+}
