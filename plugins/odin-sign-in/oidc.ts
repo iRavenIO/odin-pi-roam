@@ -20,6 +20,7 @@ export type Endpoints = {
 	readonly authorization: string;
 	readonly token: string;
 	readonly jwks: string;
+	readonly revocation?: string;
 };
 
 /** What the identity token says of the person who signed in. */
@@ -31,7 +32,27 @@ export type Claims = {
 };
 
 /** A failed step of a sign-in. Its text is fixed: it never holds a value from Heimdall's answer. */
-export class OidcError extends Error {}
+export class OidcError extends Error {
+	/** The status Heimdall answered with, when it answered at all. */
+	readonly status: number | undefined;
+
+	constructor(message: string, status?: number) {
+		super(message);
+		this.status = status;
+	}
+}
+
+/** Heimdall will not renew this session again: it ended, was revoked, or its person may no longer sign in. */
+export class GrantEnded extends OidcError {}
+
+/** What acts for a person at Odin. Server code only. */
+export type Tokens = {
+	readonly access: string;
+	readonly refresh: string;
+	/** When the access token ends, in milliseconds since 1970. */
+	readonly expires: number;
+	readonly scopes: string[];
+};
 
 /** A new random id: a state, a nonce or a hand-over id. */
 export function newId(): string {
@@ -77,10 +98,13 @@ export class Attempts<T> {
 	}
 }
 
-/** Heimdall's OpenID Connect surface of one installation. */
+/**
+ * Heimdall's OpenID Connect surface. What is kept is of one installation: its endpoints count for its address alone and
+ * its keys for their own, and a look at another address drops them.
+ */
 export class Oidc {
-	#endpoints: { readonly at: number; readonly value: Endpoints } | undefined;
-	#keys: { readonly at: number; readonly keys: ReadonlyMap<string, CryptoKey> } | undefined;
+	#endpoints: { readonly baseURL: string; readonly at: number; readonly value: Endpoints } | undefined;
+	#keys: { readonly jwks: string; readonly at: number; readonly keys: ReadonlyMap<string, CryptoKey> } | undefined;
 	#refetchedAt = 0;
 	readonly #now: () => number;
 
@@ -90,21 +114,22 @@ export class Oidc {
 
 	/** The endpoints of the installation at `baseURL`. */
 	async endpoints(baseURL: string): Promise<Endpoints> {
+		if (this.#endpoints?.baseURL !== baseURL) this.#endpoints = undefined;
 		const kept = this.#endpoints;
 		if (kept !== undefined && this.#now() - kept.at < KEEP_MS) return kept.value;
 		const answer = await json(`${baseURL.replace(/\/+$/, "")}/heimdall/.well-known/openid-configuration`);
 		const value = endpointsOf(answer);
-		this.#endpoints = { at: this.#now(), value };
+		this.#endpoints = { baseURL, at: this.#now(), value };
 		return value;
 	}
 
 	/** The address a browser is sent to for one sign-in attempt. */
-	authorize(endpoints: Endpoints, attempt: Attempt): string {
+	authorize(endpoints: Endpoints, attempt: Attempt, scope = "openid email profile"): string {
 		const query = new URLSearchParams({
 			response_type: "code",
 			client_id: attempt.clientId,
 			redirect_uri: attempt.redirectUri,
-			scope: "openid email profile",
+			scope,
 			state: attempt.state,
 			nonce: attempt.nonce,
 			code_challenge: challengeOf(attempt.verifier),
@@ -113,23 +138,63 @@ export class Oidc {
 		return `${endpoints.authorization}?${query.toString()}`;
 	}
 
-	/** The identity token Heimdall answers for an authorization code. */
-	async exchange(endpoints: Endpoints, attempt: Attempt & { readonly code: string }): Promise<string> {
-		const body = new URLSearchParams({
+	/** The identity token Heimdall answers for an authorization code, and the tokens that act for the person. */
+	async exchange(
+		endpoints: Endpoints,
+		attempt: Attempt & { readonly code: string },
+	): Promise<{ readonly identity: string; readonly tokens: Tokens | undefined }> {
+		const answer = await post(endpoints.token, {
 			grant_type: "authorization_code",
 			client_id: attempt.clientId,
 			redirect_uri: attempt.redirectUri,
 			code: attempt.code,
 			code_verifier: attempt.verifier,
 		});
-		const answer = await json(endpoints.token, {
-			method: "POST",
-			headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-			body: body.toString(),
-		});
-		const token = isRecord(answer) && typeof answer.id_token === "string" ? answer.id_token : undefined;
-		if (token === undefined) throw new OidcError("the token endpoint answered no identity token");
-		return token;
+		const identity = isRecord(answer) && typeof answer.id_token === "string" ? answer.id_token : undefined;
+		if (identity === undefined) throw new OidcError("the token endpoint answered no identity token");
+		return { identity, tokens: this.#tokens(answer) };
+	}
+
+	/** New tokens for `refresh`, which is spent by it. */
+	async renew(endpoints: Endpoints, clientId: string, refresh: string): Promise<Tokens> {
+		let answer: unknown;
+		try {
+			answer = await post(endpoints.token, {
+				grant_type: "refresh_token",
+				client_id: clientId,
+				refresh_token: refresh,
+			});
+		} catch (error) {
+			if (error instanceof OidcError && error.status === 400)
+				throw new GrantEnded("Heimdall does not renew this session", 400);
+			throw error;
+		}
+		const tokens = this.#tokens(answer);
+		if (tokens === undefined) throw new OidcError("the token endpoint answered no tokens");
+		return tokens;
+	}
+
+	/** Ends the session `refresh` belongs to. */
+	async revoke(endpoints: Endpoints, clientId: string, refresh: string): Promise<void> {
+		if (endpoints.revocation === undefined) return;
+		const answer = await ask(endpoints.revocation, form({ client_id: clientId, token: refresh }));
+		await answer.body?.cancel();
+	}
+
+	#tokens(answer: unknown): Tokens | undefined {
+		if (
+			!isRecord(answer) ||
+			typeof answer.access_token !== "string" ||
+			typeof answer.refresh_token !== "string" ||
+			typeof answer.expires_in !== "number"
+		)
+			return undefined;
+		return {
+			access: answer.access_token,
+			refresh: answer.refresh_token,
+			expires: this.#now() + answer.expires_in * 1000,
+			scopes: text(answer.scope)?.split(" ") ?? [],
+		};
 	}
 
 	/** The claims of `token`, once its signature and its issuer, audience, nonce and times are checked. */
@@ -176,6 +241,7 @@ export class Oidc {
 
 	/** The key `kid` of the set at `jwks`: the kept one, or the set fetched again, at most once a minute. */
 	async #key(kid: string, jwks: string, again: boolean): Promise<CryptoKey> {
+		if (this.#keys?.jwks !== jwks) this.#keys = undefined;
 		const kept = this.#keys;
 		const known = kept?.keys.get(kid);
 		if (!again && known !== undefined && this.#now() - kept!.at < KEEP_MS) return known;
@@ -211,7 +277,7 @@ export class Oidc {
 				// A key this client cannot use is left out; the token that names it is refused.
 			}
 		}
-		this.#keys = { at: this.#now(), keys };
+		this.#keys = { jwks, at: this.#now(), keys };
 		const key = keys.get(kid);
 		if (key === undefined) throw new OidcError("the identity token names a key Heimdall does not publish");
 		return key;
@@ -244,14 +310,29 @@ async function verifies(key: CryptoKey, signature: BufferSource, input: BufferSo
 	}
 }
 
-async function json(url: string, init?: RequestInit): Promise<unknown> {
-	let answer: Response;
+function form(fields: Record<string, string>): RequestInit {
+	return {
+		method: "POST",
+		headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+		body: new URLSearchParams(fields).toString(),
+	};
+}
+
+function post(url: string, fields: Record<string, string>): Promise<unknown> {
+	return json(url, form(fields));
+}
+
+async function ask(url: string, init?: RequestInit): Promise<Response> {
 	try {
-		answer = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_MS) });
+		return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_MS) });
 	} catch {
 		throw new OidcError("Heimdall could not be reached");
 	}
-	if (!answer.ok) throw new OidcError(`Heimdall answered ${answer.status}`);
+}
+
+async function json(url: string, init?: RequestInit): Promise<unknown> {
+	const answer = await ask(url, init);
+	if (!answer.ok) throw new OidcError(`Heimdall answered ${answer.status}`, answer.status);
 	try {
 		return await answer.json();
 	} catch {
@@ -270,6 +351,9 @@ function endpointsOf(answer: unknown): Endpoints {
 		authorization: read("authorization_endpoint"),
 		token: read("token_endpoint"),
 		jwks: read("jwks_uri"),
+		...(isRecord(answer) && typeof answer.revocation_endpoint === "string"
+			? { revocation: answer.revocation_endpoint }
+			: {}),
 	};
 }
 

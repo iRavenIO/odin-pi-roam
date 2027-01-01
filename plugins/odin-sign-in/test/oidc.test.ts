@@ -91,6 +91,23 @@ it("takes a key that was replaced under its id", async () => {
 	assert.equal(read.sub, "usr_1");
 });
 
+it("keeps the endpoints and the keys of one installation only for that installation", async () => {
+	const other = await startStandIn();
+	try {
+		const oidc = new Oidc();
+		for (const one of [standIn, other, standIn]) assert.equal((await oidc.endpoints(one.origin)).issuer, one.issuer);
+
+		// Both publish their key under one id, and every look here is within the minute and the ten minutes.
+		await oidc.claims(await standIn.sign(claims()), expected());
+		const there = { ...expected(), issuer: other.issuer, jwks: other.jwks };
+		const forged = await standIn.sign(claims({ iss: other.issuer }));
+		await assert.rejects(oidc.claims(forged, there), /signature/);
+		assert.equal((await oidc.claims(await other.sign(claims({ iss: other.issuer })), there)).sub, "usr_1");
+	} finally {
+		await other.close();
+	}
+});
+
 it("refuses an identity token that is not a JWT", async () => {
 	await assert.rejects(new Oidc().claims("not.a.jwt", expected()), /identity token/);
 });

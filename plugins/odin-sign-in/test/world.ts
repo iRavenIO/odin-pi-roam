@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
-import { type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { TEST_MODEL_PROVIDER, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CLIENT_ID, type StandIn, type StandInGroup, type StandInUser, startStandIn } from "./stand-in.ts";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
@@ -16,8 +16,15 @@ export type World = {
 	readonly context: Context;
 	/** The address of the Pi. */
 	readonly pi: string;
-	/** Starts the Pi again on its data: a new pass of the roster runs at once. */
-	restart(): Promise<TestServer>;
+	/** The device policy's folder. */
+	readonly admin: string;
+	/** Writes the device policy's settings file again, as a deployment does; the running Pi reads it. */
+	configure(settings: Record<string, unknown>): Promise<void>;
+	/**
+	 * Starts the Pi again on its data: a new pass of the roster runs at once. With `settings`, the device policy's file is
+	 * written again while the Pi is down.
+	 */
+	restart(settings?: Record<string, unknown>): Promise<TestServer>;
 	close(): Promise<void>;
 };
 
@@ -30,11 +37,18 @@ export async function startWorld(
 	standIn.users = roster.users ?? [];
 	standIn.groups = roster.groups ?? [];
 	const admin = await mkdtemp(join(tmpdir(), "odin-sign-in-"));
-	await writeFile(
-		join(admin, "odin.sign-in.json"),
-		JSON.stringify({ baseURL: standIn.origin, clientId: CLIENT_ID, keyFile: standIn.keyFile, ...settings }),
-	);
-	const options = { plugins: [PLUGIN], admin: { folder: admin } };
+	const configure = (own: Record<string, unknown>) =>
+		writeFile(
+			join(admin, "odin.sign-in.json"),
+			JSON.stringify({
+				baseURL: standIn.origin,
+				serviceURL: standIn.serviceURL,
+				clientId: CLIENT_ID,
+				...own,
+			}),
+		);
+	await configure(settings);
+	const options = { plugins: [PLUGIN, TEST_MODEL_PROVIDER], admin: { folder: admin } };
 	let server = await testServer(options, BACKGROUND_CONTEXT);
 	return {
 		standIn,
@@ -42,10 +56,16 @@ export async function startWorld(
 			return server;
 		},
 		context: BACKGROUND_CONTEXT,
+		admin,
+		configure,
 		get pi() {
 			return `http://127.0.0.1:${server.port}`;
 		},
-		restart: async () => {
+		restart: async (own) => {
+			if (own !== undefined) {
+				await server.stop(BACKGROUND_CONTEXT);
+				await configure(own);
+			}
 			server = await server.restart(BACKGROUND_CONTEXT);
 			return server;
 		},

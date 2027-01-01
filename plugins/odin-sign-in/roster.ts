@@ -2,19 +2,26 @@
 // roster scope: Pi Roam makes, renames and removes the people, mirrors the groups, ends the sign-ins of suspended
 // users, and keeps the group source connected only while a pass succeeds.
 
-import { type Context, type Reference, reportError, sleep, type Writable } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type PersonId,
+	type Reference,
+	reportError,
+	sleep,
+	type Writable,
+} from "@earendil-works/pi-roam/v1";
 import type { People, PluginGroupSource, PluginRosterScope } from "@earendil-works/pi-roam/v1/server";
 import type { SignInFlow, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import type { OdinSettings } from "./config.ts";
-import { listGroups, listUsers, type OdinGroup, type OdinUser, readKey } from "./heimdall.ts";
+import { type OdinSettings, sameInstallation } from "./config.ts";
+import type { DeviceGuard } from "./device.ts";
+import type { FormerOwner } from "./former-owner.ts";
+import { listGroups, listUsers, type OdinGroup, type OdinUser } from "./heimdall.ts";
 import type { Oidc } from "./oidc.ts";
 import { odinSignInPlugin } from "./plugin.ts";
 
 /** The provider's name: the identities and the sign-ins of the people who came through Heimdall. */
 export const PROVIDER = "odin";
 
-/** How long a successful pass is fresh enough for a sign-in that asks for one. */
-const FRESH_MS = 10_000;
 /** How long to wait after a failed pass, and while no settings are there. */
 const RETRY_MS = 60_000;
 /** How long to wait for the settings at the start, and how often. */
@@ -30,22 +37,28 @@ export type RosterDeps = {
 	readonly signIns: Reference<typeof SignIns>;
 	readonly people: Reference<typeof People>;
 	readonly groupSource: Writable<PluginGroupSource | null>;
+	readonly device: DeviceGuard;
+	readonly formerOwner: Reference<typeof FormerOwner>;
 };
 
 /** The roster of one Pi: its passes, one at a time. */
 export class RosterSync {
 	readonly #deps: RosterDeps;
-	#lastOkAt = 0;
-	#running: Promise<Pass> | undefined;
+	#running: { readonly settings: OdinSettings; readonly pass: Promise<Pass> } | undefined;
 
 	constructor(deps: RosterDeps) {
 		this.#deps = deps;
 	}
 
-	/** A pass now, unless one is running or one succeeded in the last ten seconds; whether the roster is fresh. */
-	async syncNow(context: Context): Promise<boolean> {
-		const pass = await (this.#running ?? this.#start(context));
-		return pass.ok || Date.now() - this.#lastOkAt < FRESH_MS;
+	/** A pass under the settings in force: the one that runs, or a new one once a pass under earlier ones has ended. */
+	async syncNow(context: Context): Promise<Pass> {
+		for (;;) {
+			const settings = this.#deps.settings();
+			if (settings === undefined) return { ok: false, stage: "people" };
+			if (this.#running === undefined) return this.#start(settings, context);
+			if (sameInstallation(this.#running.settings, settings)) return this.#running.pass;
+			await this.#running.pass;
+		}
 	}
 
 	/** The passes of this Pi's life: one at once, then every `refreshMinutes`, a minute after a failure. */
@@ -63,7 +76,9 @@ export class RosterSync {
 					continue;
 				}
 			} else {
-				pass = await (this.#running ?? this.#start(context));
+				pass = await this.syncNow(context);
+				// Dropped, or of settings that are no longer in force: the next one is due now.
+				if (!sameInstallation(this.#deps.settings(), settings)) continue;
 			}
 			if (pass.ok) failures = 0;
 			else if (settings !== undefined && ++failures === 2)
@@ -77,17 +92,15 @@ export class RosterSync {
 		}
 	}
 
-	#start(context: Context): Promise<Pass> {
-		const running = this.#run(context).finally(() => {
-			if (this.#running === running) this.#running = undefined;
+	#start(settings: OdinSettings, context: Context): Promise<Pass> {
+		const pass = this.#run(settings, context).finally(() => {
+			this.#running = undefined;
 		});
-		this.#running = running;
-		return running;
+		this.#running = { settings, pass };
+		return pass;
 	}
 
-	async #run(context: Context): Promise<Pass> {
-		const settings = this.#deps.settings();
-		if (settings === undefined) return { ok: false, stage: "people" };
+	async #run(settings: OdinSettings, context: Context): Promise<Pass> {
 		try {
 			return await this.#pass(settings, context);
 		} catch {
@@ -98,49 +111,88 @@ export class RosterSync {
 	}
 
 	async #pass(settings: OdinSettings, context: Context): Promise<Pass> {
-		const { flow, signIns, people, groupSource, oidc } = this.#deps;
-		const key = await readKey(settings.keyFile);
+		const { flow, signIns, people, groupSource, oidc, device, formerOwner } = this.#deps;
+		// What Heimdall answered counts for the settings it was asked under. Every wait may outlast them, so this comes
+		// right before whatever changes people, groups or sign-ins; a stale pass ends there.
+		const stillAsked = () => {
+			if (!sameInstallation(this.#deps.settings(), settings))
+				throw new Error("the settings changed during the pass");
+		};
 		const endpoints = await oidc.endpoints(settings.baseURL);
 		const source: PluginRosterScope = {
 			plugin: odinSignInPlugin.name,
 			provider: PROVIDER,
 			scope: hostOf(endpoints.issuer),
 		};
-		const users = await listUsers(settings.baseURL, key);
+		const users = await listUsers(settings.serviceURL);
 		// The groups first: a list that cannot be read suspends group access before people are enrolled, so that a
 		// pass never takes grants away because the group list was missing.
 		let groups: OdinGroup[] | undefined;
 		try {
-			groups = await listGroups(settings.baseURL, key);
+			groups = await listGroups(settings.serviceURL);
 		} catch {
 			groups = undefined;
 		}
 		if (groups === undefined) groupSource.set(null);
 		const owner =
 			settings.ownerBinding === "heimdall-owner" ? users.find((user) => user.role === "owner") : undefined;
-		await flow.syncPeople(
-			{
-				source,
-				members: users.map((user) => ({ subject: user.id, name: user.name })),
-				...(owner === undefined ? {} : { exclude: owner.id }),
-			},
-			context,
-		);
+		// This Pi's owner stays who they are when Heimdall names another: enrolling their identity as a person of the
+		// roster would leave the ownership to the next one who signs in as Heimdall's owner.
+		const machineOwner = (await people.owner({}, context)).person;
+		const bound = await boundTo(flow, machineOwner, context);
+		const unbound = settings.ownerBinding === "none";
+		const held = owner?.status === "active" ? owner.id : undefined;
+		const rightful = held !== undefined && bound.includes(held);
+		stillAsked();
+		device.ownerIs(unbound || rightful);
+		if (bound.length === 0 || rightful) await formerOwner.clear({}, context);
+		else await formerOwner.end({}, context);
+		for (const subject of bound) {
+			if (subject === held) continue;
+			stillAsked();
+			await flow.revokeIdentity({ provider: PROVIDER, subject }, context);
+		}
+		const members = users
+			.filter((user) => unbound || !bound.includes(user.id))
+			.map((user) => ({ subject: user.id, name: user.name }));
+		// The handover: an identity leaves this Pi's owner by becoming a person of its own. One that Heimdall deleted
+		// becomes one too, and the roster below removes that person again.
+		const gone = unbound ? bound.filter((subject) => !users.some((user) => user.id === subject)) : [];
+		if (gone.length > 0) {
+			stillAsked();
+			const detached = gone.map((subject) => ({ subject, name: subject.slice(0, 200) }));
+			await flow.syncPeople({ source, members: [...members, ...detached] }, context);
+		}
+		stillAsked();
+		await flow.syncPeople({ source, members, ...(owner === undefined ? {} : { exclude: owner.id }) }, context);
 		// A suspended user keeps their person and loses every sign-in: the ones of this identity, and the ones another
-		// provider issued for the same person (a device link).
+		// provider issued for the same person (a device link). Which of this Pi's owner's end was settled above.
 		for (const user of users) {
 			if (user.status !== "suspended") continue;
+			stillAsked();
 			await flow.revokeIdentity({ provider: PROVIDER, subject: user.id }, context);
 			const person = await flow.personOf({ provider: PROVIDER, subject: user.id }, context);
-			if (person !== null) await signIns.revokeOf({ persons: [person] }, context);
+			stillAsked();
+			if (person !== null && person !== machineOwner) await signIns.revokeOf({ persons: [person] }, context);
 		}
 		if (groups === undefined) return { ok: false, stage: "groups" };
+		stillAsked();
 		if (groupSource.value === null) groupSource.set({ kind: "connected", source });
 		await people.syncPluginGroups({ source, groups: groupsOf(groups, users, settings.roleGroups) }, context);
+		stillAsked();
 		if (groupSource.value?.kind !== "verified") groupSource.set({ kind: "verified", source });
-		this.#lastOkAt = Date.now();
 		return { ok: true };
 	}
+}
+
+/** The subjects of provider `odin` that are identities of person `person`. */
+export async function boundTo(
+	flow: Reference<typeof SignInFlow>,
+	person: PersonId,
+	context: Context,
+): Promise<string[]> {
+	const found = await flow.identities.ofPerson.page({ person }, 100, context);
+	return found.items.filter((identity) => identity.provider === PROVIDER).map((identity) => identity.subject);
 }
 
 /** The groups of the roster: Heimdall's own, and one per role when `roleGroups` is on. */
