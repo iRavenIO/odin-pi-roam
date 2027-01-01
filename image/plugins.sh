@@ -1,0 +1,19 @@
+#!/bin/sh
+# Fetches the plugins of other makers below the folder $1. Each is one commit or release, and another content than the
+# one reviewed stops the build. It asks nothing of the builder, whose Docker may be too old for ADD --checksum.
+set -eu
+get() {
+	node -e 'fetch(process.argv[1]).then(async (r) => { if (!r.ok) throw new Error(`${r.status} ${r.url}`); require("fs").writeFileSync(process.argv[2], Buffer.from(await r.arrayBuffer())); })' "$3" "/tmp/$2.tgz"
+	echo "$4  /tmp/$2.tgz" | sha256sum -c -
+	mkdir -p "$1/$2"
+	tar -xzf "/tmp/$2.tgz" -C "$1/$2" --strip-components=1 --no-same-owner
+	rm "/tmp/$2.tgz"
+}
+get "$1" wizards-apps https://github.com/matthias/pi-roam-wizards-apps/releases/download/v0.1.4/wizards-apps.tar.gz \
+	0b4692a9098f1c3219be1c4a2dddfa6b6c97c7f38f573a6fbd64f3236c9d6313
+get "$1" connections https://codeload.github.com/matthias/pi-roam-connections/tar.gz/f87a62e905e7f7724a6a8325f79ebe575e54405e \
+	22405d7d6128f8a8530b3b91c69f80126e2723c255a06f8a015e06cf950a7610
+get "$1" stack https://codeload.github.com/Yoliani/pi-roam-stack/tar.gz/78f42c98cf34acb06f05b41e220d4f9df22a2676 \
+	d1a9f63d2c09214c4f6bcf30ea4e31621ab5f173aebd7b9a21fca9e8ea2de51a
+get "$1" calendar https://codeload.github.com/monk3yd/pi-roam-calendar/tar.gz/2d3c40f48c1b0de5553173d86e06e4a7d7083cbf \
+	1d721c6a6a613baab1745c56516b55ac44edd59cc72c7cfea268e67495940640
