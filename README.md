@@ -56,13 +56,14 @@ The image is Node 26.15.1 on Debian slim, the pinned tree of `image/package-lock
 
 ## Plugins of others
 
-The image carries these unchanged, by SHA-256 (`image/plugins.sh`). None is loaded until an installation names it in `plugins.sources` of its
+The image carries these by SHA-256 (`image/plugins.sh`), unchanged but for one patch to Connections (below). None is loaded until an installation names it in `plugins.sources` of its
 `pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code: read a new version before it goes in there.
 
 | Source for `pi.json` | Plugin | Licence | Gives |
 |---|---|---|---|
 | `dir:/opt/odin-desktop` | Desktop, of this repository | Apache-2.0 | the workspace that shows the others |
 | `dir:/opt/plugins/wizards-apps` | [Wizards apps](https://github.com/matthias/pi-roam-wizards-apps) 0.1.4 | MIT, figures CC BY 4.0 | Organization, Contacts, Offers, Invoices, Projects, Tasks, Time, Knowledge |
+| `dir:/opt/plugins/wizards-themes` | [Themes](https://github.com/matthias/pi-roam-wizards-themes) 0.1.9 | MIT | colors and fonts; the setup page of the Wizards apps wants it |
 | `dir:/opt/plugins/connections` | [Connections](https://github.com/matthias/pi-roam-connections) `f87a62e` | MIT | Google, Outlook, GitHub, Slack and others, each person's own accounts |
 | `dir:/opt/plugins/calendar` | [Calendar](https://github.com/monk3yd/pi-roam-calendar) `2d3c40f` | MIT | a calendar with its own events and ICS feeds |
 | `dir:/opt/plugins/stack/plugins/pi-roam-automations` | [Automations](https://github.com/Yoliani/pi-roam-stack) `78f42c9` | MIT | work on a clock, and reminders |
@@ -72,6 +73,15 @@ Pi Roam builds every plugin at its start. With all of these it needed 3 GiB for 
 guest a memory limit of 4Gi.
 
 Each keeps its data in Pi Roam's own store, under its own rules. Turned off, its data stays there.
+
+### Google in Connections
+
+As published, Connections sends the browser back to `127.0.0.1`, which is never the server. `image/connections-web-return.patch`
+adds a second way for Google: with a key of the type **Web application**, people come back to
+`https://<host>/connections/callback`. The host is the one Pi Roam was started with (`--public-host`, Asgard's
+`guests.piRoam.host`), so there is nothing else to set. In Google Cloud, enter that address under the client's Authorized
+redirect URIs, then give the JSON file to Connections. A key for a desktop app works as before, and other services still
+need the last address pasted by hand. The patch brings its tests: apply it to a clone of Connections and run `npm test`.
 
 ## Saga
 
