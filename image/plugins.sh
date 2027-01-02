@@ -24,6 +24,8 @@ get "$1" stack https://codeload.github.com/Yoliani/pi-roam-stack/tar.gz/78f42c98
 	d1a9f63d2c09214c4f6bcf30ea4e31621ab5f173aebd7b9a21fca9e8ea2de51a
 get "$1" calendar https://codeload.github.com/monk3yd/pi-roam-calendar/tar.gz/2d3c40f48c1b0de5553173d86e06e4a7d7083cbf \
 	1d721c6a6a613baab1745c56516b55ac44edd59cc72c7cfea268e67495940640
+# Ours until its maker takes it: a feed leads to the public internet only, not to what this server alone can reach.
+patch -p1 --forward --fuzz=0 -d "$1/calendar" < "$(dirname "$0")/calendar-public-only.patch"
 get "$1" wizards-themes https://codeload.github.com/matthias/pi-roam-wizards-themes/tar.gz/de34e913bb52f83dea3e1e087e44bba30de64623 \
 	825931012886c226f7f9d970662681374f6ae78afea96ca5f126af363041b5c1
 get "$1" delegates https://registry.npmjs.org/@kthkuang/pi-roam-delegates/-/pi-roam-delegates-0.2.0.tgz \

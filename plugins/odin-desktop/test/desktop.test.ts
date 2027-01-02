@@ -16,7 +16,7 @@ import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { PLUGIN_SWITCHES, PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
-import { openPage, owner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { openPage, owner, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { CODING_SWITCHES, CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { Desktop, DesktopApp } from "../contract.ts";
 import { desktopPlugin } from "../plugin.ts";
@@ -85,6 +85,51 @@ it("opens what belongs to all of Pi beside the person's Desktop, and says so whe
 		await open();
 		await browser.wait(`${says("Today")} && ${says("New chat")}`);
 		assert.equal(await browser.evaluate(says("can't show")), false);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("leads a person with no role at Pi into the Desktop that is shared with them", async () => {
+	const shared = { to: undefined as WorkspaceId | undefined };
+	const page = await openPage(
+		{
+			plugins: [PLUGIN, DELEGATES],
+			as: async (server, ctx) => {
+				shared.to = await server.host.root(async (ctx) => {
+					const things = await ctx.get(Things, {});
+					const pi = await things.pi({}, ctx);
+					await makeWorkspace(things, Desktop, { workspace: pi, name: "Closed", input: {}, by: BY }, ctx);
+					const made = await makeWorkspace(
+						things,
+						Desktop,
+						{ workspace: pi, name: "Team", input: {}, by: BY },
+						ctx,
+					);
+					return made.workspace;
+				}, ctx);
+				return person(server, { name: "Sue", in: [shared.to] }, ctx);
+			},
+			viewport: { width: 1200, height: 800, phone: false },
+			allowWarnings: "not ours",
+		},
+		context,
+	);
+	const { browser } = page;
+	const says = (words: string) => `document.body.innerText.includes(${JSON.stringify(words)})`;
+	try {
+		await page.open(`/?app=${DesktopApp}`);
+		await browser.wait(`${says("Today")} && ${says("New chat")}`);
+		assert.ok(await browser.evaluate(`location.pathname.endsWith(${JSON.stringify(shared.to)})`));
+		await browser.evaluate(
+			`[...document.querySelectorAll("nav a")].find((link) => link.innerText.trim() === "Claude Code and Codex").click()`,
+		);
+		await browser.wait(says("1. Get a code"));
+		assert.equal(
+			await browser.evaluate(says("Open the settings of Global")),
+			false,
+			"no way to a page closed to them",
+		);
 	} finally {
 		await page.close(context);
 	}

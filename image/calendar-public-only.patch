@@ -1,0 +1,144 @@
+--- a/connectors.ts
++++ b/connectors.ts
+@@ -1,6 +1,7 @@
+ import type { CalendarEvent, CalendarSource, CalendarSourceKind, ConnectorDescriptor } from "./contract.ts";
+ import { parseIcs } from "./ics.ts";
+ import { sanitizeFeedUrl } from "./model.ts";
++import { readPublic } from "./public-only.ts";
+ 
+ export interface ConnectorSyncResult {
+ 	ok: boolean;
+@@ -41,20 +42,14 @@
+ 		signal?.addEventListener("abort", onExternalAbort, { once: true });
+ 
+ 		try {
+-			const res = await fetch(url, {
+-				method: "GET",
+-				headers: {
+-					Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5",
+-					"User-Agent": "pi-calendar/0.1.0",
+-				},
+-				signal: controller.signal,
+-			});
+-			if (!res.ok) {
+-				return { ok: false, events: [], error: `HTTP ${res.status} ${res.statusText}` };
+-			}
+-			const text = await res.text();
+-			if (text.length > MAX_ICS_BYTES) {
+-				return { ok: false, events: [], error: "Feed exceeds 5 MiB size limit." };
++			const { status, statusText, text } = await readPublic(
++				url,
++				{ Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5", "User-Agent": "pi-calendar/0.1.0" },
++				MAX_ICS_BYTES,
++				controller.signal,
++			);
++			if (status < 200 || status > 299) {
++				return { ok: false, events: [], error: `HTTP ${status} ${statusText}` };
+ 			}
+ 			const parsed = parseIcs(text, source.id);
+ 			return {
+--- /dev/null
++++ b/public-only.ts
+@@ -0,0 +1,102 @@
++// The way out to addresses others wrote: only to public ones, checked at the connection itself, so a name that points
++// somewhere else a moment later gains nothing. The server reaches more than the person who types an address may.
++import dns from "node:dns";
++import http from "node:http";
++import https from "node:https";
++import { BlockList, isIP, type LookupFunction } from "node:net";
++
++const MAX_REDIRECTS = 5;
++const NOT_PUBLIC = "This address is not on the public internet.";
++
++const closed = new BlockList();
++for (const [net, prefix] of [
++	["0.0.0.0", 8],
++	["10.0.0.0", 8],
++	["100.64.0.0", 10],
++	["127.0.0.0", 8],
++	["168.63.129.16", 32],
++	["169.254.0.0", 16],
++	["172.16.0.0", 12],
++	["192.0.0.0", 24],
++	["192.168.0.0", 16],
++	["198.18.0.0", 15],
++	["224.0.0.0", 3],
++] as const)
++	closed.addSubnet(net, prefix, "ipv4");
++for (const [net, prefix] of [
++	["2001::", 23],
++	["2002::", 16],
++] as const)
++	closed.addSubnet(net, prefix, "ipv6");
++const open = new BlockList();
++open.addSubnet("2000::", 3, "ipv6");
++
++export function isPublic(address: string): boolean {
++	const family = isIP(address);
++	if (family === 4) return !closed.check(address, "ipv4");
++	return family === 6 && open.check(address, "ipv6") && !closed.check(address, "ipv6");
++}
++
++const lookup: LookupFunction = (hostname, options, done) => {
++	dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
++		if (error) return done(error, "", 4);
++		const [first] = addresses;
++		if (!first || !addresses.every(({ address }) => isPublic(address))) return done(new Error(NOT_PUBLIC), "", 4);
++		if (options.all) return (done as unknown as (error: null, all: typeof addresses) => void)(null, addresses);
++		done(null, first.address, first.family);
++	});
++};
++
++export interface Answer {
++	readonly status: number;
++	readonly statusText: string;
++	readonly text: string;
++}
++
++/** Reads `address`, and where it leads, up to `maxBytes`: one that says more is refused. */
++export async function readPublic(
++	address: string,
++	headers: Readonly<Record<string, string>>,
++	maxBytes: number,
++	signal: AbortSignal,
++): Promise<Answer> {
++	let url = new URL(address);
++	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
++		if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(NOT_PUBLIC);
++		const host = url.hostname.replace(/^\[|\]$/g, "");
++		if (isIP(host) && !isPublic(host)) throw new Error(NOT_PUBLIC);
++		const answer = await once(url, headers, maxBytes, signal);
++		if (!("to" in answer)) return answer;
++		url = new URL(answer.to, url);
++	}
++	throw new Error("Too many redirects.");
++}
++
++function once(
++	url: URL,
++	headers: Readonly<Record<string, string>>,
++	maxBytes: number,
++	signal: AbortSignal,
++): Promise<Answer | { readonly to: string }> {
++	const { promise, reject, resolve } = Promise.withResolvers<Answer | { readonly to: string }>();
++	const { get } = url.protocol === "https:" ? https : http;
++	get(url, { agent: false, headers, lookup, signal }, (response) => {
++		const { statusCode: status = 0, statusMessage: statusText = "" } = response;
++		const to = response.headers.location;
++		if (status >= 300 && status < 400 && to !== undefined) {
++			response.destroy();
++			resolve({ to });
++			return;
++		}
++		const parts: Buffer[] = [];
++		let bytes = 0;
++		response.on("data", (part: Buffer) => {
++			bytes += part.byteLength;
++			if (bytes > maxBytes) response.destroy(new Error(`Feed exceeds ${maxBytes / 1024 / 1024} MiB size limit.`));
++			else parts.push(part);
++		});
++		response.on("error", reject);
++		response.on("end", () => resolve({ status, statusText, text: new TextDecoder().decode(Buffer.concat(parts)) }));
++	}).on("error", reject);
++	return promise;
++}

@@ -5,7 +5,7 @@
 
 FROM node:26.15.1-bookworm-slim AS plugins
 RUN apt-get update && apt-get install -y --no-install-recommends patch
-COPY image/plugins.sh image/connections-web-return.patch image/delegates-claude-code.patch /tmp/
+COPY image/plugins.sh image/calendar-public-only.patch image/connections-web-return.patch image/delegates-claude-code.patch /tmp/
 RUN sh /tmp/plugins.sh /opt/plugins
 
 FROM node:26.15.1-bookworm-slim
