@@ -3,8 +3,10 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
+	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
 	ThingsList,
@@ -15,8 +17,9 @@ import {
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { PLUGIN_SWITCHES, PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
-import { openPage, owner, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { ids, openPage, owner, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { CODING_SWITCHES, CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { Calendar } from "../../../test/calendar-stand-in/contract.ts";
 import { CALENDAR, Desktop, DesktopApp } from "../contract.ts";
@@ -175,6 +178,31 @@ it("gives a Desktop a calendar of its own, and nobody in it the one of all of Pi
 		assert.deepEqual(
 			rows.map(({ thing }) => thing),
 			[ours],
+		);
+		const agents = await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const { workspace: session } = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{ workspace: team, name: "Chat", input: {}, by: BY },
+				ctx,
+			);
+			const callerKey = callerKeyOf({ kind: "agent", session: ids.session(session) });
+			const reach: Record<string, boolean[]> = { [Calendar.name]: [], [MessagesKind.name]: [] };
+			for (const [kind, reached] of Object.entries(reach))
+				for (const at of [pi, team]) {
+					const { list } = await ctx.get(ThingsList, { workspace: at, kind: kind as KindName, from: "here" });
+					const { rows } = await until(list, ({ rows }) => rows.length === 1, within(kind, ctx));
+					const answer = () => things.answerOf({ workspace: session, thing: rows[0]!.thing, callerKey }, ctx);
+					for (let i = 0; i < 50 && ((await answer()) !== null) !== (at === team); i++) await setTimeout(100);
+					reached.push((await answer()) !== null);
+				}
+			return reach;
+		}, context);
+		assert.deepEqual(
+			agents,
+			{ [Calendar.name]: [false, true], [MessagesKind.name]: [false, true] },
+			"a chat's agents reach the Desktop's own, and not what is above it",
 		);
 		await page.open(`/w/${pi}/${team}?app=${DesktopApp}`);
 		const links = `[...document.querySelectorAll("nav a")].filter((link) => link.innerText.trim() === "Calendar")`;
