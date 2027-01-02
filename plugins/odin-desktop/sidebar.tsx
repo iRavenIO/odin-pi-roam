@@ -25,6 +25,7 @@ import { ThingPages, targetKey, useModalRouteHref } from "@earendil-works/pi-roa
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf, reasonOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComponentType, type ReactNode, useState } from "react";
+import { AGENTS_GUIDE, useDelegates } from "./agents-guide.tsx";
 import { AGENT, APPS, AUTOMATIONS, CALENDAR, RecentChats } from "./contract.ts";
 import styles from "./desktop.module.css";
 import { messages } from "./messages.ts";
@@ -86,6 +87,7 @@ export function DesktopSidebar({
 	const links = useLinks();
 	const modal = useModalRouteHref();
 	const connections = useRegistry(PreferenceSections)?.some(({ name }) => name === CONNECTIONS) ?? false;
+	const delegates = useDelegates();
 	const here = { kind: "workspace", workspace: root } as const;
 	const at = (to: Screen) => links.href(here, { kind: "piece", piece: desktopRoute.format(to) });
 	const current = shown === null ? undefined : targetKey(shown);
@@ -115,6 +117,11 @@ export function DesktopSidebar({
 				{connections ? (
 					<Row current={false} href={modal(MeModalRoute, [CONNECTIONS])} icon={LinkIcon}>
 						{t("connections")}
+					</Row>
+				) : null}
+				{delegates ? (
+					<Row current={false} href={modal(MeModalRoute, [AGENTS_GUIDE])} icon={SmartToyIcon}>
+						{t("guide")}
 					</Row>
 				) : null}
 				<Row current={atRoot && screen === "settings"} href={at("settings")} icon={SettingsIcon}>

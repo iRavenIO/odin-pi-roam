@@ -99,7 +99,8 @@ The patch brings its tests: apply it to a clone of Connections and run `npm test
 
 ### Claude Code and Codex from outside
 
-Delegates lets an agent on somebody's own computer use projects and sessions here. An owner makes the access: Settings of
+Desktop's sidebar and everybody's own settings have a page **Claude Code and Codex** that says all of this with the
+address filled in. Delegates lets an agent on somebody's own computer use projects and sessions here. An owner makes the access: Settings of
 Global, This Pi, Delegates, Connect a delegate. That gives a code, which works once for 10 minutes. Then, on the computer:
 
 ```sh

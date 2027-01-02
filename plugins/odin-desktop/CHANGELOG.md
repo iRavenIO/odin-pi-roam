@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Claude Code and Codex: a page in everybody's own settings, and in Desktop's sidebar, that says how to get a code, what to
+  type and what to do when it fails.
 - What belongs to all of Pi, such as a reminder behind the bell or Pi's own settings, opens beside your Desktop. It
   said before that Desktop can't show it.
 - Today and Inbox say what they list: questions agents have for you.
