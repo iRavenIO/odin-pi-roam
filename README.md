@@ -104,9 +104,9 @@ The patch also lets each place have a calendar of its own, and the nearest appli
 Pi's own calendar is for those with a role at Pi itself, no longer for everybody who shares any place in it. And an open
 page follows a change at once.
 
-### Claude Code and Codex from outside
+### Claude Code, Codex, Pi, OpenCode and omp from outside
 
-Desktop's sidebar and everybody's own settings have a page **Claude Code and Codex** that says all of this with the
+Desktop's sidebar and everybody's own settings have a page **Agents on your computer** that says all of this with the
 address filled in. Delegates lets an agent on somebody's own computer use projects and sessions here. An owner makes the access: Settings of
 Global, This Pi, Delegates, Connect a delegate. That gives a code, which works once for 10 minutes. Then, on the computer:
 
@@ -116,9 +116,22 @@ claude mcp login pi-room
 
 codex mcp add pi-room --url https://<host>/x/delegates
 codex mcp login pi-room
+
+pi mcp add pi-room --url https://<host>/x/delegates
+pi mcp login pi-room
+
+opencode mcp add --global --url https://<host>/x/delegates pi-room
+opencode mcp auth pi-room
 ```
 
-Both open a page that asks for the code. Codex waits 5 minutes for it, so get the code first. The Claude app on the same computer reads the same settings as `claude`.
+omp has no such command. Put this in `~/.omp/agent/mcp.json`, start omp and type `/mcp reauth pi-room`. The `clientId` is a description of omp that
+the Desktop plugin serves, since omp has none of its own and the sign-in asks for one:
+
+```json
+{"mcpServers":{"pi-room":{"type":"http","url":"https://<host>/x/delegates","oauth":{"clientId":"https://<host>/x/odin.desktop/omp.json"}}}}
+```
+
+All open a page that asks for the code. Most wait 5 minutes for it, so get the code first. The Claude app on the same computer reads the same settings as `claude`.
 
 Such an agent is a person of its own here, with the role the owner gives it at one place. With `deviceAccess: owner`, give
 it **a project of its own**. Where it is an Editor, the sessions lose files and terminals of This device, and they stay

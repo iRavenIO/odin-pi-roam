@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The page for outside agents is now called Agents on your computer and says it for Pi, OpenCode and omp too. omp can sign in: this
+  Pi serves the description of omp that the sign-in asks for.
 - Home shows everybody the same two tiles, Coding and Desktop. Who had no role at Pi saw a long list of every app instead.
 - A new Desktop has a calendar of its own. Before, all of Pi had one calendar, and whoever a Desktop was shared with could
   read and change it.
