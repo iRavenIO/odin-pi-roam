@@ -5,7 +5,7 @@ needs. [README.md](../README.md) says what each part does, [design.md](design.md
 
 ## State
 
-- The last release is `0.3.9`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
+- The last release is `0.3.10`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
   `0.3.8` have no image: their builds were stopped for a later one.
 - It runs in production with every plugin of the README's table turned on.
 - Claude Code works in Pi Roam over Delegates. It listed its project, made a session, sent a message, read the answer,
@@ -39,9 +39,11 @@ reaches the agent then reaches the server's files.
 
 - A person with no role at Pi sees only the places shared with them. Home shows them two tiles, because Desktop replaces
   Pi's list of apps (`home-tiles.tsx`). That list is also on the page that says an app can't show a place.
-- Agents find each other, and read each other's answers, in one agent network. A new Desktop has one of its own.
-- Calendar made one calendar for all of Pi. `image/calendar.patch` lets each place have its own and closes the one above to
-  the people of the place below. Its feeds reach public addresses only.
+- A new Desktop has an agent network and a calendar of its own. Having its own is not enough: a chat's agents reach whatever
+  lies above by its id. So the plugin switches both of all of Pi off in the new Desktop, after it is made, as the owner.
+- A Desktop made before `0.3.10` keeps both open. Make a new one to share, rather than sharing an old one.
+- `image/calendar.patch` lets a place have a calendar of its own, closes the one above to the people of the place below, and
+  asks for Admin to switch it on again. Its feeds reach public addresses only.
 - MCP servers and model providers call any address a person names. Nothing in this image stops that: close the way into
   the private network around the container.
 
