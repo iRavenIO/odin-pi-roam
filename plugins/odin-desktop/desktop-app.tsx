@@ -38,10 +38,24 @@ const RECENT = 6;
 const NO_PIECE: readonly string[] = [];
 
 export function DesktopAppView(props: AppProps<Screen>) {
-	const { root, focus } = props;
+	const { root, focus, route } = props;
 	if (root !== null) return <Frame {...props} root={root} />;
-	// Home, or Switch app's pick at Pi itself: the way in. Anything else is no Desktop's.
-	return focus === null || focus.kind === "workspace" ? <Entry /> : <AppCannotShow app={DesktopApp} target={focus} />;
+	// Home, or Switch app's pick at Pi itself: the way in. Anything else lies above every Desktop.
+	return focus === null || (focus.kind === "workspace" && route.value !== "settings") ? (
+		<Entry />
+	) : (
+		<Above {...props} focus={focus} />
+	);
+}
+
+/** What belongs to all of Pi, such as a person's automations or Pi's own settings, beside the person's Desktop. */
+function Above(props: AppProps<Screen> & { readonly focus: Target }) {
+	const { desktops, error } = useDesktops();
+	if (error !== undefined) return <ErrorLine text={error} />;
+	if (desktops === undefined) return null;
+	const [first] = desktops;
+	if (first === undefined) return <AppCannotShow app={DesktopApp} target={props.focus} />;
+	return <Frame {...props} root={first.workspace} />;
 }
 
 function Frame({ root, path, focus, route }: AppProps<Screen> & { readonly root: WorkspaceId }) {
@@ -185,18 +199,27 @@ function Tasks({ target }: { readonly target: Target }) {
 	);
 }
 
+/** The Desktops the person may open, `undefined` until they are known. */
+function useDesktops() {
+	const pi = useWorkspace(PI_WORKSPACE, PI);
+	const rows = pi.kind === "ready" ? pi.held.data.children.rows : undefined;
+	return {
+		pi,
+		desktops: rows?.filter(({ kind, presence }) => kind === Desktop.name && presence.kind === "present"),
+		error: pi.kind === "failed" ? pi.error : undefined,
+	};
+}
+
 /** From Home: into the person's Desktop, to a choice where there are several, or to making the first one. */
 function Entry() {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const pi = useWorkspace(PI_WORKSPACE, PI);
-	const rows = pi.kind === "ready" ? pi.held.data.children.rows : [];
-	const desktops = rows.filter(({ kind, presence }) => kind === Desktop.name && presence.kind === "present");
+	const { pi, desktops = [], error } = useDesktops();
 	const only = desktops.length === 1 ? desktops[0]?.workspace : undefined;
 	useEffect(() => {
 		if (only !== undefined) links.replace({ kind: "workspace", workspace: only });
 	}, [only, links]);
-	if (pi.kind === "failed") return <ErrorLine text={pi.error} />;
+	if (error !== undefined) return <ErrorLine text={error} />;
 	if (pi.kind !== "ready" || only !== undefined) return null;
 	return (
 		<div className={styles.page}>

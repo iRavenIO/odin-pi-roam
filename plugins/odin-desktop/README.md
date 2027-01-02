@@ -11,7 +11,7 @@ with **Settings and people**: who has a role in the Desktop sees its apps and it
 | In the sidebar | What it is |
 |---|---|
 | New chat | Coding's own start composer and chat, in this Desktop |
-| Today | what waits for you, your last chats, and Tasks |
+| Today | the questions agents have for you, your last chats, and Tasks |
 | Inbox | every open request you may answer, with its form |
 | Apps | the things of the place that have a page: Projects, Tasks, Calendar, Knowledge, Contacts, Company, Time, Setup, Automations. Setup fills Company, Contacts and Knowledge from a website and documents. One added later shows by itself |
 | Agents | long-lived agents, made with the Captains plugin |

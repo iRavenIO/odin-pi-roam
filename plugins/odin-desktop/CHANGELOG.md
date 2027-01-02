@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- What belongs to all of Pi, such as a reminder behind the bell or Pi's own settings, opens beside your Desktop. It
+  said before that Desktop can't show it.
+- Today and Inbox say what they list: questions agents have for you.
+
 ## [0.1.0]
 
 - Desktop: a place for business work beside Coding, with its app and a tile on Pi's Home.

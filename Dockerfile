@@ -10,9 +10,10 @@ RUN sh /tmp/plugins.sh /opt/plugins
 
 FROM node:26.15.1-bookworm-slim
 
-# Pi Roam starts every process of its own with this Node. It needs glibc (there is no musl build) and libatomic.
+# Pi Roam starts every process of its own with this Node. It needs glibc (there is no musl build) and libatomic. Coding
+# shows changes with git; the rest is what its agents and terminals reach for.
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends ca-certificates libatomic1 \
+	&& apt-get install -y --no-install-recommends ca-certificates curl git jq less libatomic1 openssh-client python3 ripgrep \
 	&& rm -rf /var/lib/apt/lists/*
 
 # The pinned tree of image/package-lock.json. No install script runs: esbuild's platform binary comes as a package of
