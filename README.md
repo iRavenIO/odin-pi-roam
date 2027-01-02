@@ -67,7 +67,7 @@ read a new version before it goes in there.
 | `dir:/opt/plugins/wizards-apps` | [Wizards apps](https://github.com/matthias/pi-roam-wizards-apps) 0.1.4 | MIT, figures CC BY 4.0 | Organization, Contacts, Offers, Invoices, Projects, Tasks, Time, Knowledge |
 | `dir:/opt/plugins/wizards-themes` | [Themes](https://github.com/matthias/pi-roam-wizards-themes) 0.1.9 | MIT | colors and fonts; the setup page of the Wizards apps wants it |
 | `dir:/opt/plugins/connections` | [Connections](https://github.com/matthias/pi-roam-connections) `f87a62e` | MIT | Google, Outlook, GitHub, Slack and others, each person's own accounts |
-| `dir:/opt/plugins/calendar` | [Calendar](https://github.com/monk3yd/pi-roam-calendar) `2d3c40f` | MIT | a calendar with its own events and ICS feeds |
+| `dir:/opt/plugins/calendar` | [Calendar](https://github.com/monk3yd/pi-roam-calendar) `2d3c40f` | MIT | a calendar with its own events and ICS feeds from the public internet |
 | `dir:/opt/plugins/stack/plugins/pi-roam-automations` | [Automations](https://github.com/Yoliani/pi-roam-stack) `78f42c9` | MIT | work on a clock, and reminders |
 | `dir:/opt/plugins/stack/plugins/pi-roam-captains` | Captains, same repository | MIT | long-lived agents |
 | `dir:/opt/plugins/delegates` | [Delegates](https://github.com/KthKuang/pi-roam-delegates) 0.2.0 | MIT | Claude Code, Codex and other agents outside work here over MCP |
@@ -96,6 +96,9 @@ The patch also tells an agent what to do when Google Calendar refuses a whole sp
 for each day on its own.
 
 The patch brings its tests: apply it to a clone of Connections and run `npm test`.
+
+Calendar has a patch too, `image/calendar-public-only.patch`. A feed leads to the public internet only, also after a redirect
+or a name that changes. Without it, anybody with a calendar could make the server call addresses only the server reaches.
 
 ### Claude Code and Codex from outside
 

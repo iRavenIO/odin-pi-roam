@@ -18,6 +18,7 @@ import {
 	useLinks,
 	useMessages,
 	useNarrowViewport,
+	useRolePlaces,
 	useSelection,
 	useThings,
 	useWorkspace,
@@ -33,7 +34,7 @@ import { messages } from "./messages.ts";
 import type { Screen } from "./route.ts";
 import { DesktopSidebar } from "./sidebar.tsx";
 
-const PI = ["children", "makes"] as const;
+const PI = ["makes"] as const;
 const RECENT = 6;
 const NO_PIECE: readonly string[] = [];
 
@@ -199,14 +200,12 @@ function Tasks({ target }: { readonly target: Target }) {
 	);
 }
 
-/** The Desktops the person may open, `undefined` until they are known. */
+/** The Desktops the person may open, `undefined` until they are known. Pi itself may be closed to them. */
 function useDesktops() {
-	const pi = useWorkspace(PI_WORKSPACE, PI);
-	const rows = pi.kind === "ready" ? pi.held.data.children.rows : undefined;
+	const places = useRolePlaces(PI_WORKSPACE, { containers: true });
 	return {
-		pi,
-		desktops: rows?.filter(({ kind, presence }) => kind === Desktop.name && presence.kind === "present"),
-		error: pi.kind === "failed" ? pi.error : undefined,
+		desktops: places.kind === "ready" ? places.rows.filter(({ kind }) => kind === Desktop.name) : undefined,
+		error: places.kind === "failed" ? places.error : undefined,
 	};
 }
 
@@ -214,13 +213,14 @@ function useDesktops() {
 function Entry() {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const { pi, desktops = [], error } = useDesktops();
-	const only = desktops.length === 1 ? desktops[0]?.workspace : undefined;
+	const { desktops, error } = useDesktops();
+	const pi = useWorkspace(PI_WORKSPACE, PI);
+	const only = desktops?.length === 1 ? desktops[0]?.workspace : undefined;
 	useEffect(() => {
 		if (only !== undefined) links.replace({ kind: "workspace", workspace: only });
 	}, [only, links]);
 	if (error !== undefined) return <ErrorLine text={error} />;
-	if (pi.kind !== "ready" || only !== undefined) return null;
+	if (desktops === undefined || only !== undefined || pi.kind === "loading") return null;
 	return (
 		<div className={styles.page}>
 			<Heading level={1} size={3}>
@@ -236,7 +236,7 @@ function Entry() {
 						</li>
 					))}
 				</ul>
-			) : mayMake(pi.held.data.makes, Desktop) ? (
+			) : pi.kind === "ready" && mayMake(pi.held.data.makes, Desktop) ? (
 				<Create />
 			) : (
 				<Text render={<p />}>{t("none")}</Text>
