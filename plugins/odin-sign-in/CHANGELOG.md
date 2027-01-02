@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- People without a role in Odin no longer get a group with half a name, `odin-`.
+
 ## [0.2.0]
 
 - The installation's keys stay out of Pi Roam: the roster and the traces go to `serviceURL`, a proxy that adds them.

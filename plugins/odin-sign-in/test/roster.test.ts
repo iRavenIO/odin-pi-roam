@@ -14,6 +14,7 @@ const USERS = [
 	{ id: "usr_ann", display_name: "Ann", status: "active" as const, role: "admin", groups: ["grp_desk"] },
 	{ id: "usr_bob", display_name: "Bob", status: "active" as const, role: "reader", groups: [] },
 	{ id: "usr_sue", display_name: "Sue", status: "active" as const, role: "reader", groups: [] },
+	{ id: "usr_kim", display_name: "Kim", status: "active" as const, role: "", groups: [] },
 	{ id: "usr_owner", display_name: "Owner", status: "active" as const, role: "owner", groups: [] },
 ];
 
@@ -73,6 +74,7 @@ it("mirrors Heimdall's groups and one group per role", async () => {
 		["Desk", "odin-admin"],
 	);
 	assert.deepEqual(await groupsOf(things, "Bob"), ["odin-reader"]);
+	assert.deepEqual(await groupsOf(things, "Kim"), [], "nobody is in a group of no role");
 });
 
 it("connects the group source once a pass succeeds", async () => {

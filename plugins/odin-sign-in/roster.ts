@@ -195,7 +195,7 @@ export async function boundTo(
 	return found.items.filter((identity) => identity.provider === PROVIDER).map((identity) => identity.subject);
 }
 
-/** The groups of the roster: Heimdall's own, and one per role when `roleGroups` is on. */
+/** The groups of the roster: Heimdall's own, and one per role somebody has when `roleGroups` is on. */
 function groupsOf(
 	groups: readonly OdinGroup[],
 	users: readonly OdinUser[],
@@ -209,6 +209,7 @@ function groupsOf(
 	if (roleGroups) {
 		const byRole = new Map<string, string[]>();
 		for (const user of users) {
+			if (user.role === "") continue;
 			const members = byRole.get(user.role) ?? [];
 			members.push(user.id);
 			byRole.set(user.role, members);

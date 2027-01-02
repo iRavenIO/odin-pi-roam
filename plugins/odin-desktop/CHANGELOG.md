@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A new Desktop's agents have a network of their own. Before, whoever a Desktop was shared with could have its agents read
+  the answers of the chats beside it. A Desktop made earlier keeps the network it has: open its settings, Agent tools,
+  Agent to agent, and choose **Override here** before you share it.
 - Claude Code and Codex: a page in everybody's own settings, and in Desktop's sidebar, that says how to get a code, what to
   type and what to do when it fails.
 - What belongs to all of Pi, such as a reminder behind the bell or Pi's own settings, opens beside your Desktop. It
