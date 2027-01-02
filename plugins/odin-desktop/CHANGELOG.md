@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Home shows everybody the same two tiles, Coding and Desktop. Who had no role at Pi saw a long list of every app instead.
 - A new Desktop has a calendar of its own. Before, all of Pi had one calendar, and whoever a Desktop was shared with could
   read and change it. A Desktop made earlier keeps Pi's for its owner: before you share it, open its settings, New here,
   Calendar.

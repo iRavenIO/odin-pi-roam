@@ -160,3 +160,53 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 }
+
+/* Home's tiles, drawn as Pi's Home draws them. */
+.tiles {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.tile {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	min-block-size: 7.5rem;
+	box-sizing: border-box;
+	padding: 0.875rem 0.875rem 2.25rem;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-text-primary);
+	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.5rem;
+	text-align: start;
+	text-decoration: none;
+}
+
+.tile:hover {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.tile:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.glyph {
+	display: grid;
+	grid-template-rows: repeat(5, 0.4375rem);
+	gap: 1px;
+}
+
+.glyph i {
+	background: var(--semantic-color-logo-symbol-1);
+}
+
+.glyph [data-color="coral"] {
+	background: var(--semantic-color-logo-symbol-2);
+}
+
+.glyph [data-color="yellow"] {
+	background: var(--semantic-color-logo-symbol-3);
+}

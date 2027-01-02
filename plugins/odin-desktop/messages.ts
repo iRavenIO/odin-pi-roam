@@ -5,6 +5,7 @@ import { desktopPlugin } from "./plugin.ts";
 export const messages = desktopPlugin.messages({
 	en: {
 		desktop: "Desktop",
+		coding: "Coding",
 		menu: "Menu",
 		newChat: "New chat",
 		today: "Today",
