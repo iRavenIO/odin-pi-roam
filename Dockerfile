@@ -22,7 +22,7 @@ RUN cd /opt/pi-roam \
 	&& npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 	&& npm cache clean --force
 
-# Plugins of other makers, unchanged but for the one patch of image/, each with its licence in its folder. An installation loads those it names in
+# Plugins of other makers, unchanged but for what image/plugins.sh says, each with its licence in its folder. An installation loads those it names in
 # pi.json.
 COPY --from=plugins /opt/plugins /opt/plugins
 

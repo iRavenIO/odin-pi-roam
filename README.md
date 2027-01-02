@@ -56,8 +56,10 @@ The image is Node 26.15.1 on Debian slim, the pinned tree of `image/package-lock
 
 ## Plugins of others
 
-The image carries these by SHA-256 (`image/plugins.sh`), unchanged but for one patch to Connections (below). None is loaded until an installation names it in `plugins.sources` of its
-`pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code: read a new version before it goes in there.
+The image carries these by SHA-256 (`image/plugins.sh`). They are unchanged but for two things: a patch to Connections (below), and
+Wizards apps lacks its Organization tile on the home page, which opened a second company beside Desktop's. None is loaded until an
+installation names it in `plugins.sources` of its `pi.json`, which is Asgard's value `guests.piRoam.plugins`. They are trusted server code:
+read a new version before it goes in there.
 
 | Source for `pi.json` | Plugin | Licence | Gives |
 |---|---|---|---|
@@ -74,14 +76,19 @@ guest a memory limit of 4Gi.
 
 Each keeps its data in Pi Roam's own store, under its own rules. Turned off, its data stays there.
 
-### Google in Connections
+### The way back in Connections
 
 As published, Connections sends the browser back to `127.0.0.1`, which is never the server. `image/connections-web-return.patch`
-adds a second way for Google: with a key of the type **Web application**, people come back to
-`https://<host>/connections/callback`. The host is the one Pi Roam was started with (`--public-host`, Asgard's
-`guests.piRoam.host`), so there is nothing else to set. In Google Cloud, enter that address under the client's Authorized
-redirect URIs, then give the JSON file to Connections. A key for a desktop app works as before, and other services still
-need the last address pasted by hand. The patch brings its tests: apply it to a clone of Connections and run `npm test`.
+adds a second way: people come back to `https://<host>/connections/callback`. The host is the one Pi Roam was started with
+(`--public-host`, Asgard's `guests.piRoam.host`), so there is nothing else to set.
+
+| Service | What it takes |
+| --- | --- |
+| Google | A key of the type **Web application**. In Google Cloud, enter the address under the client's Authorized redirect URIs, then give the JSON file to Connections. A key for a desktop app works as before. |
+| Services where Pi registers by itself, such as Linear and Notion | Nothing. Where a service refuses the address, Connections goes back to `127.0.0.1`. |
+| Microsoft, and services that need an app of your own | As before: paste the last page's address by hand. |
+
+The patch brings its tests: apply it to a clone of Connections and run `npm test`.
 
 ## Saga
 
