@@ -33,8 +33,21 @@ index 9e2144e..b1e0245 100644
  }
  
  /** Whether two addresses are one Google account: Gmail reads past dots, what follows a plus, and its older name. */
+diff --git a/plugins/connections/contract.ts b/plugins/connections/contract.ts
+index 2f6bd26..db16bac 100644
+--- a/plugins/connections/contract.ts
++++ b/plugins/connections/contract.ts
+@@ -396,6 +396,8 @@ export const Mine = connectionsPlugin.remote("mine", {
+ 		thing: str<PersonalId | "">(),
+ 		connections: arr(Connection),
+ 		clients: arr(ProviderId),
++		/** Where the browser comes back to at this Pi's host name; `""` where people open it on its own machine. */
++		returnTo: str(),
+ 		/** The addresses they can sign in with at a provider without giving a client again. */
+ 		keys: arr(obj({ provider: ProviderId, address: str() })),
+ 		activity: arr(Line),
 diff --git a/plugins/connections/messages.ts b/plugins/connections/messages.ts
-index 635bee0..17ac907 100644
+index 635bee0..66d1f6e 100644
 --- a/plugins/connections/messages.ts
 +++ b/plugins/connections/messages.ts
 @@ -234,7 +234,8 @@ export const messages = connectionsPlugin.messages({
@@ -47,17 +60,25 @@ index 635bee0..17ac907 100644
  		wrongApp: "The service doesn't accept this app. Check its client ID, its secret and the return address.",
  		returnTaken: "Another program on this computer uses the port Pi needs for signing in. Close it and try again.",
  		withOwnApp: "with an app of your own",
-@@ -278,7 +279,8 @@ export const messages = connectionsPlugin.messages({
- 		useKept: "Use the key Pi has for all accounts",
+@@ -268,6 +269,8 @@ export const messages = connectionsPlugin.messages({
+ 		stepKey: "Create the key at Google",
+ 		stepKeyLine: (address: string) =>
+ 			`Check that Google shows ${address} at the top right. Create a new project there, agree to Google's policy and press Continue. Leave the rest as it is.`,
++		stepKeyWeb: (address: string) =>
++			`Check that Google shows ${address} at the top right. Create a new project there and keep the type Web application. Press Add URI under Authorised redirect URIs and enter this address, agree to Google's policy and press Continue.`,
+ 		stepKeyLink: "Open Google",
+ 		stepSave: "Press Download JSON there",
+ 		stepSaveLine: "Do it before you close Google's window. The file lands in your downloads. Its name starts with",
+@@ -279,6 +282,8 @@ export const messages = connectionsPlugin.messages({
  		stepApis: "Turn on the services in your Google project",
  		stepApisLink: "Open Google Cloud",
--		stepClient: "Create a client of the type Desktop app and download its JSON file",
-+		stepClient:
-+			"Create a client of the type Web application, with this Pi's address followed by /connections/callback as redirect URI, and download its JSON file. On your own computer, choose Desktop app instead",
+ 		stepClient: "Create a client of the type Desktop app and download its JSON file",
++		stepClientWeb:
++			"Create a client of the type Web application, add this address under Authorised redirect URIs, and download its JSON file",
  		stepClientLink: "Create client",
  		stepFile: "Give Pi that file",
  		dropFile: "Drop the file here",
-@@ -859,7 +861,8 @@ export const messages = connectionsPlugin.messages({
+@@ -859,7 +864,8 @@ export const messages = connectionsPlugin.messages({
  		wrongPlatform:
  			"Die App ist als Web-App eingetragen. Füge http://localhost stattdessen unter Authentication bei Mobile and desktop applications hinzu.",
  		notAnAppId: "Das ist keine Anwendungs-ID. Sie hat 36 Zeichen mit vier Bindestrichen.",
@@ -67,13 +88,21 @@ index 635bee0..17ac907 100644
  		wrongApp: "Der Dienst nimmt diese App nicht an. Prüfe Client-ID, Client-Secret und Rücksprung-Adresse.",
  		returnTaken:
  			"Ein anderes Programm auf diesem Rechner belegt den Port, den Pi zum Anmelden braucht. Beende es und versuch es nochmal.",
-@@ -905,7 +908,8 @@ export const messages = connectionsPlugin.messages({
- 		useKept: "Den Schlüssel verwenden, den Pi für alle Konten hat",
+@@ -894,6 +900,8 @@ export const messages = connectionsPlugin.messages({
+ 		stepKey: "Erstelle den Schlüssel bei Google",
+ 		stepKeyLine: (address: string) =>
+ 			`Schau, ob Google oben rechts ${address} zeigt. Erstelle dort ein neues Projekt, stimm Googles Richtlinie zu und geh weiter. Alles andere bleibt, wie es ist.`,
++		stepKeyWeb: (address: string) =>
++			`Schau, ob Google oben rechts ${address} zeigt. Erstelle dort ein neues Projekt und lass den Typ Webanwendung. Drück unter Autorisierte Weiterleitungs-URIs auf URI hinzufügen, trag diese Adresse ein, stimm Googles Richtlinie zu und geh weiter.`,
+ 		stepKeyLink: "Google öffnen",
+ 		stepSave: "Lade dort die JSON-Datei herunter",
+ 		stepSaveLine:
+@@ -906,6 +914,8 @@ export const messages = connectionsPlugin.messages({
  		stepApis: "Schalte die Dienste in deinem Google-Projekt ein",
  		stepApisLink: "Google Cloud öffnen",
--		stepClient: "Erstelle einen Client vom Typ Desktop-App und lade seine JSON-Datei herunter",
-+		stepClient:
-+			"Erstelle einen Client vom Typ Webanwendung mit der Adresse dieses Pi gefolgt von /connections/callback als Weiterleitungs-URI und lade seine JSON-Datei herunter. Auf dem eigenen Computer stattdessen Desktop-App",
+ 		stepClient: "Erstelle einen Client vom Typ Desktop-App und lade seine JSON-Datei herunter",
++		stepClientWeb:
++			"Erstelle einen Client vom Typ Webanwendung, trag diese Adresse unter Autorisierte Weiterleitungs-URIs ein und lade seine JSON-Datei herunter",
  		stepClientLink: "Client erstellen",
  		stepFile: "Gib Pi diese Datei",
  		dropFile: "Zieh die Datei hierher",
@@ -90,26 +119,34 @@ index 0abcd81..b2ac104 100644
  	"wrongApp",
  	"returnTaken",
  	"unfinished",
-diff --git a/plugins/connections/server.ts b/plugins/connections/server.ts
-index 7d41760..a3e5f87 100644
---- a/plugins/connections/server.ts
-+++ b/plugins/connections/server.ts
-@@ -36,6 +36,7 @@ import { copySecret, dropSecrets, Loosened, runs, serveSecrets } from "./server/
- import { connectSignIn } from "./server/sign-in.ts";
- import { mayEdit, SignIns, serveSignIns } from "./server/sign-ins.ts";
- import { accountsNow, connectorsNow, suggest, switchOff, usedBy } from "./server/suggest.ts";
-+import { serveWebReturn } from "./server/web-return.ts";
- import {
- 	ofWhom,
- 	packIn,
-@@ -66,6 +67,7 @@ export default defineFacet((host, facet) => {
- 	serveAccounts(host);
- 	serveSignIns(host);
- 	serveAppThings(host);
-+	serveWebReturn(host);
- 	contribute(host, connectionsPlugin.id("forget"), (self) => {
- 		const log = self.get(Log, {});
- 		const granted = self.get(Granted, {});
+diff --git a/plugins/connections/server/calls.ts b/plugins/connections/server/calls.ts
+index 5ddceed..f6b1918 100644
+--- a/plugins/connections/server/calls.ts
++++ b/plugins/connections/server/calls.ts
+@@ -152,6 +152,16 @@ const leavesOpen = (result: Record<string, unknown>) =>
+ 	result.isError === true &&
+ 	/deadline|time[ds]?[ -]?out|unavailable|internal|backend/i.test(JSON.stringify(result.content ?? ""));
+ 
++/** Google refuses a whole span when one event in it is restricted; its own words don't say that the others can be read. */
++export const withWayOn = (result: Record<string, unknown>): Record<string, unknown> => {
++	const { content } = result;
++	if (result.isError !== true || !Array.isArray(content) || !/DLP or grounding/i.test(JSON.stringify(content)))
++		return result;
++	const text =
++		"Ask again for each day on its own: the days without a restricted event can be read. Name the days that can't to the person. suggest_time still tells when they are busy.";
++	return { ...result, content: [...content, { type: "text", text }] };
++};
++
+ /** Whether the person said no to what the service asked. */
+ const saidNo = ({ answers }: CallArgs) =>
+ 	Object.values(answers?.inputResponses ?? {}).some(({ action, content }) => {
+@@ -367,5 +377,5 @@ export async function callThrough(way: Way, by: Caller, call: CallArgs, context:
+ 		return { kind: "unclear" };
+ 	}
+ 	await end(saidNo(call) ? "declined" : round.result.isError === true ? "failed" : "done");
+-	return round;
++	return service === "calendar" ? { ...round, result: withWayOn(round.result) } : round;
+ }
 diff --git a/plugins/connections/server/come-back.ts b/plugins/connections/server/come-back.ts
 index e7133cf..6a799ba 100644
 --- a/plugins/connections/server/come-back.ts
@@ -180,7 +217,7 @@ index 696eab7..74113d1 100644
  	);
  }
 diff --git a/plugins/connections/server/oauth.ts b/plugins/connections/server/oauth.ts
-index 63728d2..b9b786f 100644
+index 63728d2..f0ede84 100644
 --- a/plugins/connections/server/oauth.ts
 +++ b/plugins/connections/server/oauth.ts
 @@ -16,6 +16,7 @@ import { portProblem, SignInProblem } from "./come-back.ts";
@@ -218,13 +255,13 @@ index 63728d2..b9b786f 100644
 +
 +export async function signInAtService(...asked: Parameters<typeof signInComingBack>): Promise<McpOAuthState> {
 +	const [url, interaction, own] = asked;
-+	// An app of one's own is registered with the address on this machine that the form names.
-+	const web = own?.app || own?.localhost ? undefined : ownWebReturn();
++	const web = ownWebReturn();
 +	if (web === undefined) return signInComingBack(url, interaction, own);
 +	try {
 +		return await signInComingBack(url, interaction, own, web);
 +	} catch (error) {
 +		// Some services register only programs on a person's own machine. There the page's address is pasted by hand.
++		// An app of one's own is registered with the address the form names, so there is no other to try.
 +		if (!(error instanceof WebRefused)) throw error;
 +		return signInComingBack(url, interaction, own);
 +	}
@@ -245,6 +282,15 @@ index 63728d2..b9b786f 100644
  ): Promise<McpOAuthState> {
  	let state: McpOAuthState | undefined;
  	const store: McpOAuthServerStore = {
+@@ -79,7 +118,7 @@ export async function signInAtService(
+ 	const scope = own.scopes?.join(" ");
+ 	const settings = {
+ 		...settingsOf(own.app),
+-		...(own.localhost ? { callbackUrl: LOCALHOST_ADDRESS } : {}),
++		...(own.localhost && web === undefined ? { callbackUrl: LOCALHOST_ADDRESS } : {}),
+ 		...(scope ? { scope } : {}),
+ 	};
+ 	const client = { serverUrl: url, store, settings, ...PI_CLIENT };
 @@ -98,28 +137,34 @@ export async function signInAtService(
  	};
  	// A browser may ask for the page twice. Pi's client no longer knows the second one, but nothing went wrong.
@@ -294,20 +340,42 @@ index 63728d2..b9b786f 100644
  		// Never the service's own words: they may repeat what was sent.
  		if (error instanceof SignInProblem) throw error;
  		if (error instanceof McpSignInCancelledError) throw new SignInProblem("stopped");
-+		if (web !== undefined && !sent && !signal.aborted) throw new WebRefused();
++		if (web !== undefined && !own.app && !sent && !signal.aborted) throw new WebRefused();
  		throw new SignInProblem(refused ? "wrongApp" : "unfinished");
  	} finally {
  		await callback.close();
-diff --git a/plugins/connections/server/web-return.ts b/plugins/connections/server/web-return.ts
+diff --git a/plugins/connections/server/own-app.ts b/plugins/connections/server/own-app.ts
+index 7171180..f972193 100644
+--- a/plugins/connections/server/own-app.ts
++++ b/plugins/connections/server/own-app.ts
+@@ -7,6 +7,7 @@ import { isRecord } from "../json.ts";
+ import { comeBack, random, SignInProblem } from "./come-back.ts";
+ import { publicFetch } from "./net.ts";
+ import type { PackApp } from "./packs.ts";
++import { ownWebReturn } from "./web-return.ts";
+ 
+ /** What the service gave. Without `refresh` a person signs in again once it has run out. */
+ export interface AppTokens {
+@@ -73,7 +74,7 @@ export function signInWithApp(
+ 			url.searchParams.set(name, value);
+ 		return url.href;
+ 	};
+-	return comeBack({ by: title, page, port: RETURN_PORT }, interaction, async (code, redirect) => {
++	return comeBack({ by: title, page, port: RETURN_PORT, web: ownWebReturn() }, interaction, async (code, redirect) => {
+ 		const form = { grant_type: "authorization_code", code, redirect_uri: redirect };
+ 		const { body, ok, status } = await ask(
+ 			token,
+diff --git b/plugins/connections/server/web-return.ts b/plugins/connections/server/web-return.ts
 new file mode 100644
-index 0000000..67b727e
+index 0000000..74a802f
 --- /dev/null
 +++ b/plugins/connections/server/web-return.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,69 @@
 +// The browser's way back to a Pi that people reach at a host name: a public route at that name. The name is the one
 +// Pi's server was started with (`--public-host`) or that a plugin allows; nothing here holds one of its own.
++import { createHash } from "node:crypto";
 +import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-+import { Http, type HttpResponse } from "@earendil-works/pi-roam/v1/server";
++import { Http, type HttpResponse, OAUTH_PAGE_STYLE } from "@earendil-works/pi-roam/v1/server";
 +import { returnPageHtml } from "@earendil-works/pi-roam/v1/server/auth";
 +import { connectionsPlugin } from "../plugin.ts";
 +import { RECEIVED } from "./return-page.ts";
@@ -335,11 +403,19 @@ index 0000000..67b727e
 +	return { redirect, back: back.promise, close: () => void waiting.delete(state) };
 +}
 +
++/** Closes the tab Pi opened for the sign-in. A browser that keeps it open goes to Pi instead. */
++const LEAVE = `window.close();setTimeout(()=>location.replace("/"),1500)`;
++export const RETURNED = RECEIVED.replace("</body>", `<script>${LEAVE}</script></body>`);
++
++const hashOf = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
++/** Nothing but Pi's own style and the line above: the address carries an authorization code. */
++const POLICY = `default-src 'none'; style-src ${hashOf(OAUTH_PAGE_STYLE)}; script-src ${hashOf(LEAVE)}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
++
 +const page = (body: string, status: number): HttpResponse => ({
 +	kind: "html",
 +	status,
 +	body,
-+	headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
++	headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": POLICY },
 +});
 +
 +export function serveWebReturn(host: FacetHost<PiRoamPrincipal>): void {
@@ -357,13 +433,108 @@ index 0000000..67b727e
 +						if (!answer) return page(returnPageHtml("failed"), 400);
 +						waiting.delete(state);
 +						answer(new URL(`${path}?${query}`, origin));
-+						return page(query.has("code") ? RECEIVED : returnPageHtml("failed"), 200);
++						return page(query.has("code") ? RETURNED : returnPageHtml("failed"), 200);
 +					},
 +				},
 +			},
 +		});
 +	});
 +}
+diff --git a/plugins/connections/server.ts b/plugins/connections/server.ts
+index 7d41760..fda8c09 100644
+--- a/plugins/connections/server.ts
++++ b/plugins/connections/server.ts
+@@ -11,7 +11,14 @@ import {
+ 	type PersonId,
+ 	type PiRoamPrincipal,
+ } from "@earendil-works/pi-roam/v1";
+-import { OneThing, PersonsRemoved, serveRequestTypes, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
++import {
++	Http,
++	OneThing,
++	PersonsRemoved,
++	serveRequestTypes,
++	Things,
++	thingServer,
++} from "@earendil-works/pi-roam/v1/server";
+ import { CredentialFlows } from "@earendil-works/pi-roam/v1/server/auth";
+ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+ import { type AccountId, KEPT_LINES } from "./activity.ts";
+@@ -36,6 +43,7 @@ import { copySecret, dropSecrets, Loosened, runs, serveSecrets } from "./server/
+ import { connectSignIn } from "./server/sign-in.ts";
+ import { mayEdit, SignIns, serveSignIns } from "./server/sign-ins.ts";
+ import { accountsNow, connectorsNow, suggest, switchOff, usedBy } from "./server/suggest.ts";
++import { ownWebReturn, serveWebReturn } from "./server/web-return.ts";
+ import {
+ 	ofWhom,
+ 	packIn,
+@@ -66,6 +74,7 @@ export default defineFacet((host, facet) => {
+ 	serveAccounts(host);
+ 	serveSignIns(host);
+ 	serveAppThings(host);
++	serveWebReturn(host);
+ 	contribute(host, connectionsPlugin.id("forget"), (self) => {
+ 		const log = self.get(Log, {});
+ 		const granted = self.get(Granted, {});
+@@ -291,6 +300,7 @@ export default defineFacet((host, facet) => {
+ 				thing: self.derive([self.get(OneThing, { kind: PersonalKind.name }).thing], ([thing]) => thing as never),
+ 				connections: self.derive([accounts.connections], ([all]) => all.filter(({ owner }) => owner === person)),
+ 				clients: clients(person),
++				returnTo: self.derive([self.registry(Http)], () => ownWebReturn() ?? ""),
+ 				keys: keys(person),
+ 				activity: self.derive(
+ 					[self.liveQuery(log.lines.ofOwner, { owner: person }, { first: SHOWN })],
+diff --git a/plugins/connections/test/add.test.tsx b/plugins/connections/test/add.test.tsx
+index 21c7dbf..cd3f170 100644
+--- a/plugins/connections/test/add.test.tsx
++++ b/plugins/connections/test/add.test.tsx
+@@ -32,12 +32,12 @@ const offer = (more: Partial<Offer["added"]> = {}, unfit: Offer["unfit"] = ""):
+ 	unfit,
+ });
+ 
+-async function pages(answers: { found?: Found[]; offer?: Offer; services?: PackService[] }) {
++async function pages(answers: { found?: Found[]; offer?: Offer; services?: PackService[]; returnTo?: string }) {
+ 	const page = await componentPage({ as: "editor" });
+ 	const started: unknown[][] = [];
+ 	const searched: string[] = [];
+ 	const looked: unknown[] = [];
+-	const { services = [] } = answers;
++	const { returnTo = "", services = [] } = answers;
+ 	const manage = {
+ 		search: async ({ words }: { words: string }) => {
+ 			searched.push(words);
+@@ -49,7 +49,7 @@ async function pages(answers: { found?: Found[]; offer?: Offer; services?: PackS
+ 			return answers.offer;
+ 		},
+ 	} as unknown as Manage;
+-	const connecting = { now: undefined, problem: undefined, services } as unknown as Connecting;
++	const connecting = { now: undefined, problem: undefined, returnTo, services } as unknown as Connecting;
+ 	const Shown = () => {
+ 		const [words, setWords] = useState("");
+ 		const [added, setAdded] = useState<Added>();
+@@ -191,6 +191,22 @@ it("says how to register an app of one's own, with the address to enter there",
+ 	await waitFor(() => assert.deepEqual(started, [["mine", JSON.stringify({ id: "my-app", secret: "" })]]));
+ });
+ 
++it("names this Pi's own address where people open it at a host name, also in the service's link", async () => {
++	const url = "https://own.example.com/mcp";
++	const returnTo = "https://pi.example.com/connections/callback";
++	const link = (address: string) => `https://own.example.com/apps?back=${encodeURIComponent(address)}`;
++	const app = { console: link("http://127.0.0.1:21847/callback"), steps: [], secret: "none" as const };
++	const { screen, user } = await pages({
++		returnTo,
++		offer: offer({ title: "Own", url, from: "", signIn: "app" }),
++		services: [{ pack: "own", mcp: true, title: "Own", url, onlyReads: false, notes: [], app }],
++	});
++	await user.click(await screen.findByRole("button", { name: "Connect Own" }));
++	await screen.findByText(returnTo);
++	const page = screen.getByRole("link", { name: /Open Own's page for apps/ });
++	assert.equal(page.getAttribute("href"), link(returnTo));
++});
++
+ it("says how to make a key where the pack knows", async () => {
+ 	const url = "https://notes.example.com/mcp";
+ 	const key = { console: "https://notes.example.com/keys", steps: [{ en: "Press New key" }] };
 diff --git a/plugins/connections/test/settings.test.tsx b/plugins/connections/test/settings.test.tsx
 index 6971a91..bb9f00a 100644
 --- a/plugins/connections/test/settings.test.tsx
@@ -381,6 +552,55 @@ index 6971a91..bb9f00a 100644
  	assert.equal(opened.length, 0, "nothing opens before the press");
  	await page.user.click(go);
  
+diff --git a/plugins/connections/web/connect.tsx b/plugins/connections/web/connect.tsx
+index 20386ca..095b5b4 100644
+--- a/plugins/connections/web/connect.tsx
++++ b/plugins/connections/web/connect.tsx
+@@ -258,6 +258,7 @@ export function ConnectPage({
+ 					onApp={setApp}
+ 					onEnter={connect}
+ 					title={title}
++					web={connecting.returnTo}
+ 				/>
+ 			) : null}
+ 			{added ? <p className={styles.quiet}>{t("trustLine")}</p> : null}
+@@ -336,6 +337,7 @@ function AppFields({
+ 	onApp,
+ 	onEnter,
+ 	title,
++	web,
+ }: {
+ 	readonly app: typeof NO_APP;
+ 	readonly busy: boolean;
+@@ -345,6 +347,8 @@ function AppFields({
+ 	readonly onApp: (app: typeof NO_APP) => void;
+ 	readonly onEnter: () => void;
+ 	readonly title: string;
++	/** Where the browser comes back to at this Pi's host name, if it has one. */
++	readonly web: string | undefined;
+ }) {
+ 	const { t } = useMessages(messages);
+ 	const words = useWords();
+@@ -364,14 +368,17 @@ function AppFields({
+ 		/>
+ 	);
+ 	const secret = help?.secret ?? "optional";
+-	const returnTo = help?.localhost ? LOCALHOST_ADDRESS : RETURN_ADDRESS;
++	const local = help?.localhost ? LOCALHOST_ADDRESS : RETURN_ADDRESS;
++	const returnTo = web || local;
++	// A link that fills in the service's form names the address too.
++	const console = help?.console.replaceAll(encodeURIComponent(local), encodeURIComponent(returnTo));
+ 	return (
+ 		<section aria-labelledby={heading} className={styles.section}>
+ 			<h4 id={heading}>{t("appTitle")}</h4>
+ 			<p className={styles.quiet}>{t("appLine", title)}</p>
+ 			{help ? (
+ 				<div className={styles.inline}>
+-					<ButtonLink hierarchy="secondary" href={help.console} rel="noopener noreferrer" target="_blank">
++					<ButtonLink hierarchy="secondary" href={console} rel="noopener noreferrer" target="_blank">
+ 						{t("appOpen", title)} <OpenInNewIcon />
+ 					</ButtonLink>
+ 				</div>
 diff --git a/plugins/connections/web/parts.tsx b/plugins/connections/web/parts.tsx
 index ba17c9b..b9e645a 100644
 --- a/plugins/connections/web/parts.tsx
@@ -394,6 +614,130 @@ index ba17c9b..b9e645a 100644
  	"wrongAppId",
  	"notAnAppId",
  ]);
+diff --git a/plugins/connections/web/settings.tsx b/plugins/connections/web/settings.tsx
+index 0942a67..c54c758 100644
+--- a/plugins/connections/web/settings.tsx
++++ b/plugins/connections/web/settings.tsx
+@@ -503,6 +503,7 @@ function Pages({
+ 							: undefined
+ 					}
+ 					onReady={(client, everyone) => connecting.start({ ...setup, client, everyone })}
++					returnTo={connecting.returnTo ?? ""}
+ 				/>
+ 			) : null}
+ 			{keyFor ? (
+diff --git a/plugins/connections/web/setup.tsx b/plugins/connections/web/setup.tsx
+index 5a5679f..18d7bee 100644
+--- a/plugins/connections/web/setup.tsx
++++ b/plugins/connections/web/setup.tsx
+@@ -1,6 +1,6 @@
+ // Getting a key from Google: the person makes a client there and gives Pi its file. The file is read here only to say at
+ // once when it is the wrong one; it goes to Pi's Secrets through the sign-in's own secret question.
+-import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
++import { Button, ButtonLink, CopyButton, Stack } from "@earendil-works/elanor-react";
+ import { CheckIcon, ErrorLine, KeyIcon, OpenInNewIcon, RowSheet, useMessages } from "@earendil-works/pi-roam/v1/web";
+ import { useRef, useState } from "react";
+ import { type ClientProblem, readClient } from "../client.ts";
+@@ -12,11 +12,11 @@ import styles from "./styles.module.css";
+  * Google's Personal mode: one page that turns the services on and makes a client only this account can sign in with. It
+  * needs no review, and its sign-ins don't end after a week.
+  */
+-const personal = (address: string) => {
++const personal = (address: string, returnTo: string) => {
+ 	const url = new URL("https://console.cloud.google.com/auth/overview/personal");
+ 	url.search = new URLSearchParams({
+ 		apis: "ws,wsmcp,tasksmcp",
+-		clientType: "desktop",
++		clientType: returnTo ? "web" : "desktop",
+ 		isAgent: "true",
+ 		authuser: address,
+ 	}).toString();
+@@ -33,6 +33,7 @@ export function Setup({
+ 	onClose,
+ 	onKept,
+ 	onReady,
++	returnTo,
+ }: {
+ 	/** The account the key is for. */
+ 	readonly address: string;
+@@ -43,6 +44,8 @@ export function Setup({
+ 	readonly onKept: (() => void) | undefined;
+ 	/** Called in the press, with the file's text, and whether it is for all accounts. */
+ 	readonly onReady: (file: string, everyone: boolean) => void;
++	/** Where Google sends the browser at this Pi's host name; `""`: people open it on its own machine. */
++	readonly returnTo: string;
+ }) {
+ 	const { t } = useMessages(messages);
+ 	const input = useRef<HTMLInputElement>(null);
+@@ -69,6 +72,12 @@ export function Setup({
+ 			{label} <OpenInNewIcon />
+ 		</a>
+ 	);
++	const back = returnTo ? (
++		<div className={styles.inline}>
++			<code>{returnTo}</code>
++			<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={returnTo} />
++		</div>
++	) : null;
+ 	const other = (label: string, onClick: () => void) => (
+ 		<button className={styles.textButton} onClick={onClick} type="button">
+ 			{label}
+@@ -107,7 +116,8 @@ export function Setup({
+ 										{link(APIS, t("stepApisLink"))}
+ 									</li>
+ 									<li>
+-										<span>{t("stepClient")}</span>
++										<span>{t(returnTo ? "stepClientWeb" : "stepClient")}</span>
++										{back}
+ 										{link(NEW_CLIENT, t("stepClientLink"))}
+ 									</li>
+ 								</>
+@@ -115,10 +125,13 @@ export function Setup({
+ 								<>
+ 									<li>
+ 										<span>{t("stepKey")}</span>
+-										<span className={styles.quiet}>{t("stepKeyLine", address)}</span>
++										<span className={styles.quiet}>
++											{t(returnTo ? "stepKeyWeb" : "stepKeyLine", address)}
++										</span>
++										{back}
+ 										<ButtonLink
+ 											hierarchy="secondary"
+-											href={personal(address)}
++											href={personal(address, returnTo)}
+ 											rel="noopener noreferrer"
+ 											target="_blank"
+ 										>
+diff --git a/plugins/connections/web/use-connect.ts b/plugins/connections/web/use-connect.ts
+index d3dec2d..2957ef4 100644
+--- a/plugins/connections/web/use-connect.ts
++++ b/plugins/connections/web/use-connect.ts
+@@ -48,6 +48,8 @@ export interface Connecting {
+ 	readonly keys: readonly { readonly provider: ProviderId; readonly address: string }[];
+ 	/** The services used through a pack's actions. */
+ 	readonly services: readonly PackService[];
++	/** Where the browser comes back to at this Pi's host name; `""` where it has none. */
++	readonly returnTo?: string;
+ 	/** Goes to the account of a result, or back to where it can be tried again. */
+ 	show(result: SignInNow): void;
+ 	/** Call it in the press itself, or the browser won't open the page. */
+@@ -103,7 +105,7 @@ export function useConnect({
+ 	readonly onHere: (signIn: SignInNow) => void;
+ }): Connecting {
+ 	const host = useHost<PiRoamPrincipal>();
+-	const own = useHeld(Mine, {}, ["signIn", "connections", "keys", "services"]);
++	const own = useHeld(Mine, {}, ["signIn", "connections", "keys", "returnTo", "services"]);
+ 	const seen = own.kind === "ready" ? own.held.data.signIn : undefined;
+ 	const hold = useHeld(CredentialSignIn, {}, ["attempt"]);
+ 	const held = hold.kind === "ready" ? hold.held : undefined;
+@@ -249,6 +251,7 @@ export function useConnect({
+ 		mine: own.kind === "ready" ? own.held.data.connections : NONE,
+ 		keys: own.kind === "ready" ? own.held.data.keys : [],
+ 		services: own.kind === "ready" ? own.held.data.services : [],
++		returnTo: own.kind === "ready" ? own.held.data.returnTo : "",
+ 		show: (one) => {
+ 			if (one.status === "done") return land(one);
+ 			// Why it failed is shown there, as this window's own.
 diff --git a/test/fake-web.ts b/test/fake-web.ts
 index cacb9d3..a845afb 100644
 --- a/test/fake-web.ts
@@ -416,7 +760,39 @@ index cacb9d3..a845afb 100644
  					this.registered.push(asked);
  					return json({ ...asked, client_id: "client-1" }, 201);
  				}
-diff --git a/test/hosted/plugin.json b/test/hosted/plugin.json
+diff --git a/test/google-apps.test.ts b/test/google-apps.test.ts
+index bd71f12..4f055e7 100644
+--- a/test/google-apps.test.ts
++++ b/test/google-apps.test.ts
+@@ -25,6 +25,7 @@ import { type ConnectionsId, ConnectionsKind } from "../plugins/connections/cont
+ import { ownCard, toolWords } from "../plugins/connections/own-cards.ts";
+ import type { ConsentInput } from "../plugins/connections/requests.ts";
+ import { offWhenShared, type Rule, rulesFor, START_RULES } from "../plugins/connections/rules.ts";
++import { withWayOn } from "../plugins/connections/server/calls.ts";
+ import { changeCard } from "../plugins/connections/server/change-card.ts";
+ import { type BuiltInId, kindOf, kindsOf, SERVICE_IDS, SERVICES } from "../plugins/connections/services.ts";
+ import { connecting } from "./connect.ts";
+@@ -37,6 +38,19 @@ const NEW = SERVICE_IDS.filter((service) => SERVICES[service].provider === "goog
+ const json = (value: unknown) => text(JSON.stringify(value));
+ 
+ describe("what agents may do in the services", () => {
++	it("tells the way on when Google refuses a whole span of the calendar, and leaves every other answer alone", () => {
++		const no = (words: string) => ({ isError: true, content: [{ type: "text", text: words }] });
++		const refused = no(
++			"Cannot complete request because one or more events are restricted by DLP or grounding policies.",
++		);
++		const told = withWayOn(refused).content as { text: string }[];
++		assert.equal(told.length, 2);
++		assert.equal(told[0], refused.content[0]);
++		assert.match(told[1]!.text, /each day on its own/);
++		for (const other of [no("Not found"), { ...refused, isError: false }, { isError: true }])
++			assert.equal(withWayOn(other), other);
++	});
++
+ 	it("starts with reading, asks before each change, and never deletes", () => {
+ 		for (const service of SERVICE_IDS) {
+ 			const start = START_RULES[service]!;
+diff --git b/test/hosted/plugin.json b/test/hosted/plugin.json
 new file mode 100644
 index 0000000..03506f9
 --- /dev/null
@@ -429,7 +805,7 @@ index 0000000..03506f9
 +	"title": "Hosted",
 +	"description": "Lets the Pi of a test answer at a host name, as --public-host does."
 +}
-diff --git a/test/hosted/server.ts b/test/hosted/server.ts
+diff --git b/test/hosted/server.ts b/test/hosted/server.ts
 new file mode 100644
 index 0000000..29e63b1
 --- /dev/null
@@ -441,26 +817,30 @@ index 0000000..29e63b1
 +export default defineFacet((host) => {
 +	contribute(host, "test.hosted.hosts" as never, (self) => self.contribute(Http, { hosts: ["pi.example.com"] }));
 +});
-diff --git a/test/web-return.test.ts b/test/web-return.test.ts
+diff --git b/test/web-return.test.ts b/test/web-return.test.ts
 new file mode 100644
-index 0000000..ec82a23
+index 0000000..163393b
 --- /dev/null
 +++ b/test/web-return.test.ts
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,190 @@
 +// A Pi at a host name: with a key made for a web page, Google sends the browser back to that name.
 +import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
 +import { get } from "node:http";
 +import { afterEach, beforeEach, it } from "node:test";
 +import { fileURLToPath } from "node:url";
-+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
++import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
++import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
++import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 +import {
 +	owner as machineOwner,
 +	type PagePerson,
 +	type TestServer,
 +	testServer,
++	within,
 +} from "@earendil-works/pi-roam/v1/testing";
 +import { type ConnectionsId, ConnectionsKind, Mine } from "../plugins/connections/contract.ts";
++import { RETURNED } from "../plugins/connections/server/web-return.ts";
 +import { connecting, follow } from "./connect.ts";
 +import { CLIENT, FakeGoogle } from "./fake-google.ts";
 +import { FakeWeb } from "./fake-web.ts";
@@ -524,6 +904,9 @@ index 0000000..ec82a23
 +		const by = { kind: "person", person: owner.person } as const;
 +		thing = (await makeThing(things, ConnectionsKind, { workspace: place, name: "Google", input: {}, by }, ctx))
 +			.thing;
++		// A sign-in that ends before it is there has nowhere to keep its key.
++		const vault = await ctx.get(OneThing, { kind: FileVaultKind.name });
++		await until(vault.thing, (id) => id !== "", within("the vault", ctx));
 +	}, context);
 +});
 +afterEach(async () => {
@@ -540,6 +923,28 @@ index 0000000..ec82a23
 +	assert.equal(google.authorized.at(-1)?.searchParams.get("redirect_uri"), BACK);
 +	assert.equal(google.tokenRequests.at(-1)?.redirect_uri, BACK, "Google compares both");
 +	assert.equal(await visit(google.returns[0]!), 400);
++});
++
++it("answers with a page that leaves for Pi, with nothing but its own style and line allowed", async () => {
++	const answer = await fetch(`http://127.0.0.1:${t.port}/connections/callback?state=none&code=x`, {
++		headers: { Host: new URL(BACK).host },
++	});
++	const policy = answer.headers.get("content-security-policy") ?? "";
++	const hashes = [
++		RETURNED.match(/<style>([\s\S]*?)<\/style>/)?.[1],
++		RETURNED.match(/<script>([\s\S]*?)<\/script>/)?.[1],
++	];
++	for (const text of hashes)
++		assert.ok(
++			policy.includes(
++				createHash("sha256")
++					.update(text ?? "")
++					.digest("base64"),
++			),
++			"the policy allows it",
++		);
++	assert.match(policy, /default-src 'none'/);
++	assert.match(RETURNED, /window\.close\(\)/);
 +});
 +
 +it("takes nothing from a return with another state", async () => {

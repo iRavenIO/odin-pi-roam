@@ -1,4 +1,5 @@
-// What a new Desktop is made with: it opens in its own app, and its agents get no coding, terminal or plugin tools.
+// What a new Desktop is made with: it opens in its own app, and its agents get no coding, terminal or plugin tools. And
+// what lies above every Desktop opens beside the person's own.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -14,7 +15,7 @@ import {
 import { PLUGIN_SWITCHES, PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
-import { testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { openPage, owner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { CODING_SWITCHES, CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { Desktop, DesktopApp } from "../contract.ts";
 import { desktopPlugin } from "../plugin.ts";
@@ -53,5 +54,34 @@ it("opens a new Desktop in its app, with the developer tools off there and on in
 		assert.deepEqual(server.errors, []);
 	} finally {
 		await server.close(context);
+	}
+});
+
+it("opens what belongs to all of Pi beside the person's Desktop, and says so where there is none", async () => {
+	const page = await openPage(
+		{ plugins: [PLUGIN], as: owner, viewport: { width: 1200, height: 800, phone: false }, allowWarnings: "not ours" },
+		context,
+	);
+	const { browser, server } = page;
+	const says = (words: string) => `document.body.innerText.includes(${JSON.stringify(words)})`;
+	try {
+		const { pi, thing } = await server.host.root(async (ctx) => {
+			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+			const { list } = await ctx.get(ThingsList, { workspace: pi, kind: CodingToolsKind.name, from: "here" });
+			const { rows } = await until(list, ({ rows }) => rows.length === 1, within("Pi's coding tools", ctx));
+			return { pi, thing: rows[0]!.thing };
+		}, context);
+		const open = () => page.open(`/w/${pi}/t/${thing}?app=${DesktopApp}`);
+		await open();
+		await browser.wait(says("can't show"));
+		await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			await makeWorkspace(things, Desktop, { workspace: pi, name: "Acme", input: {}, by: BY }, ctx);
+		}, context);
+		await open();
+		await browser.wait(`${says("Today")} && ${says("New chat")}`);
+		assert.equal(await browser.evaluate(says("can't show")), false);
+	} finally {
+		await page.close(context);
 	}
 });

@@ -84,9 +84,15 @@ adds a second way: people come back to `https://<host>/connections/callback`. Th
 
 | Service | What it takes |
 | --- | --- |
-| Google | A key of the type **Web application**. In Google Cloud, enter the address under the client's Authorized redirect URIs, then give the JSON file to Connections. A key for a desktop app works as before. |
+| Google | A key of the type **Web application**. Connections shows the address to enter under the client's Authorized redirect URIs. Then give it the JSON file. A key for a desktop app works as before. |
 | Services where Pi registers by itself, such as Linear and Notion | Nothing. Where a service refuses the address, Connections goes back to `127.0.0.1`. |
-| Microsoft, and services that need an app of your own | As before: paste the last page's address by hand. |
+| Services that need an app of your own, such as Slack, HubSpot, Asana, LinkedIn and X | Connections shows the address to enter in the app, and comes back to it. |
+| Microsoft | As before: paste the last page's address by hand. |
+
+The page people come back to closes itself, or goes to Pi Roam where the browser keeps it open.
+
+The patch also tells an agent what to do when Google Calendar refuses a whole span because of one restricted event: ask
+for each day on its own.
 
 The patch brings its tests: apply it to a clone of Connections and run `npm test`.
 
