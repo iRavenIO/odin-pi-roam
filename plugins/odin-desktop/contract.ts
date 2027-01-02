@@ -33,6 +33,7 @@ export const AGENT = "edgardo.captains.captain";
 export const APPS: readonly { readonly kind: string; readonly name: string }[] = [
 	{ kind: "wizards.projects.app", name: "Projects" },
 	{ kind: TASKS, name: "Tasks" },
+	{ kind: CALENDAR, name: "Calendar" },
 	{ kind: "wizards.knowledge.app", name: "Knowledge" },
 	{ kind: "wizards.contacts.app", name: "Contacts" },
 	{ kind: "wizards.organization.app", name: "Company" },

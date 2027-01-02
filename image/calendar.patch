@@ -37,6 +37,57 @@
  			}
  			const parsed = parseIcs(text, source.id);
  			return {
+--- a/contract.ts
++++ b/contract.ts
+@@ -1,4 +1,4 @@
+-import { type IdOf, method, obj, participant, str, unknown, viewer } from "@earendil-works/pi-roam/v1";
++import { editor, type IdOf, method, obj, participant, str, unknown, viewer } from "@earendil-works/pi-roam/v1";
+ import { messages } from "./messages.ts";
+ import { calendarPlugin } from "./plugin.ts";
+ 
+@@ -134,11 +134,13 @@
+ 		exportIcs: method(unknown(), unknown()),
+ 		saveSettings: method(unknown(), unknown()),
+ 	},
++	// A person comes to a calendar from above as a Participant at most, so Editor keeps them out of it. Agents come to the
++	// calendar of their chat's place that way.
+ 	ticks: {
+ 		read: {
+ 			label: messages.message("tickRead"),
+ 			gives: ["data", "exportIcs"],
+-			atLeast: viewer,
++			atLeast: { people: editor, agents: viewer },
+ 		},
+ 		edit: {
+ 			label: messages.message("tickEdit"),
+@@ -154,10 +156,13 @@
+ 				"importIcs",
+ 				"saveSettings",
+ 			],
+-			atLeast: participant,
++			atLeast: { people: editor, agents: participant },
+ 		},
+ 	},
+ 	input: obj({}),
++	// One for each place: the nearest applies, so those who share a place have its calendar and not the one of all of Pi.
++	override: true,
++	make: { atLeast: editor, for: "people" },
+ 	seed: { name: "Calendar", input: {} },
+ });
+ 
+--- a/server.ts
++++ b/server.ts
+@@ -87,7 +87,9 @@
+ 			const store = CalendarStore.at(self, thing);
+ 			const dataWatch = self.derive(
+ 				[store.value],
+-				([raw]) => normalizeCalendarData(raw as Partial<CalendarData>, connectors) as unknown as JsonValue,
++				// Without the members it leaves `undefined`: those end the delivery to every page that is open.
++				([raw]) =>
++					JSON.parse(JSON.stringify(normalizeCalendarData(raw as Partial<CalendarData>, connectors))) as JsonValue,
+ 			);
+ 
+ 			const readNormalized = (): CalendarData =>
 --- /dev/null
 +++ b/public-only.ts
 @@ -0,0 +1,102 @@

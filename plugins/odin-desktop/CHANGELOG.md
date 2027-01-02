@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A new Desktop has a calendar of its own. Before, all of Pi had one calendar, and whoever a Desktop was shared with could
+  read and change it. A Desktop made earlier keeps Pi's for its owner: before you share it, open its settings, New here,
+  Calendar.
 - A new Desktop's agents have a network of their own. Before, whoever a Desktop was shared with could have its agents read
   the answers of the chats beside it. A Desktop made earlier keeps the network it has: open its settings, Agent tools,
   Agent to agent, and choose **Override here** before you share it.

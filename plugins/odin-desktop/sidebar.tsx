@@ -141,7 +141,10 @@ function Apps({ root, current }: { readonly root: WorkspaceId; readonly current:
 	const things = useThings(root);
 	if (things.kind !== "ready" || pages === undefined) return null;
 	const rank = (kind: string) => (ORDER.indexOf(kind) + ORDER.length + 1) % (ORDER.length + 1);
+	// The nearest comes last. Pi has a calendar too, and the Desktop's own takes its place.
+	const calendar = things.rows.findLast(({ kind }) => kind === CALENDAR)?.thing;
 	const rows = things.rows
+		.filter(({ kind, thing }) => kind !== CALENDAR || thing === calendar)
 		.flatMap((row) => {
 			const page = pages.get(row.kind)?.value;
 			const shows = page !== undefined && page.views.length > 0;
