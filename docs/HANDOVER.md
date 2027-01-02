@@ -5,7 +5,8 @@ needs. [README.md](../README.md) says what each part does, [design.md](design.md
 
 ## State
 
-- The last release is `0.3.5`. It carries Pi Roam 1.12.0. `main` and the release hold the same code.
+- The last release is `0.3.9`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
+  `0.3.8` have no image: their builds were stopped for a later one.
 - It runs in production with every plugin of the README's table turned on.
 - Claude Code works in Pi Roam over Delegates. It listed its project, made a session, sent a message, read the answer,
   and renamed and archived the session.
@@ -13,7 +14,7 @@ needs. [README.md](../README.md) says what each part does, [design.md](design.md
 
 ## What to know before a change
 
-- **Pi Roam's code stays as published.** Write plugins, configuration or policy. Two plugins of others carry a patch
+- **Pi Roam's code stays as published.** Write plugins, configuration or policy. Three plugins of others carry a patch
   each, in `image/`. A new version of one of them needs its patch tried again and its code read.
 - **There is no CI here.** Run `npm run check` and `npm test` by hand before a merge.
 - **An image is built from a tag**, not from a push. Commits that only change documents need no tag.
@@ -33,6 +34,16 @@ tools, but opening a terminal still failed.
 
 To let these agents write code on the server, this guard has to change. That is the owner's decision, since whoever
 reaches the agent then reaches the server's files.
+
+## More than one person
+
+- A person with no role at Pi sees only the places shared with them. Home shows them two tiles, because Desktop replaces
+  Pi's list of apps (`home-tiles.tsx`). That list is also on the page that says an app can't show a place.
+- Agents find each other, and read each other's answers, in one agent network. A new Desktop has one of its own.
+- Calendar made one calendar for all of Pi. `image/calendar.patch` lets each place have its own and closes the one above to
+  the people of the place below. Its feeds reach public addresses only.
+- MCP servers and model providers call any address a person names. Nothing in this image stops that: close the way into
+  the private network around the container.
 
 ## Not tried yet
 
