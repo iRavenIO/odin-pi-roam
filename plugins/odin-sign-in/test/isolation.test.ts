@@ -19,6 +19,7 @@ import {
 	type PersonId,
 	type PiRoamPrincipal,
 	partyKey,
+	RolePlaces,
 	type ThingId,
 	TOKEN_PROTOCOL,
 	Workspace,
@@ -317,6 +318,33 @@ describe("a private session", () => {
 			assert.equal(denied.status, 403);
 			assert.doesNotMatch(await denied.text(), /private attachment/);
 		}
+	});
+
+	it("is listed to those it is shared with, and to nobody else", async () => {
+		const { context } = world;
+		const [beth, cam] = [await enter("usr_beth"), await enter("usr_cam")];
+		const session = await privateSession(owner, pi, [DONE]);
+		const others = await privateSession(owner, pi, [DONE]);
+		const listed = async (by: Visitor) => {
+			const params = { under: pi, kind: "", containers: false, makes: "", activity: false };
+			const held = await (await by.page.get(RolePlaces, params, context)).list.watch(context);
+			try {
+				return held.value.rows.map(({ workspace }) => workspace);
+			} finally {
+				await held.stop();
+			}
+		};
+		for (const other of [beth, cam]) await assert.rejects(listed(other), forbidden, "let in nowhere, no list at all");
+
+		await shareWithDesk(session, beth);
+		const place = await owner.page.get(Workspace, { workspace: others }, context);
+		assert.ok(place.setRole);
+		await place.setRole({ party: { kind: "person", person: cam.principal.person }, role: "viewer" }, context);
+
+		const all = await listed(owner);
+		assert.ok(all.includes(session) && all.includes(others));
+		assert.deepEqual(await listed(beth), [session]);
+		assert.deepEqual(await listed(cam), [others]);
 	});
 
 	it("ends what a page already holds once its person leaves the group or is suspended", async () => {

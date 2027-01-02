@@ -107,9 +107,10 @@ claude mcp add --transport http --scope user pi-room https://<host>/x/delegates
 claude mcp login pi-room
 
 codex mcp add pi-room --url https://<host>/x/delegates
+codex mcp login pi-room
 ```
 
-Both open a page that asks for the code. The Claude app on the same computer reads the same settings as `claude`.
+Both open a page that asks for the code. Codex waits 5 minutes for it, so get the code first. The Claude app on the same computer reads the same settings as `claude`.
 
 Such an agent is a person of its own here, with the role the owner gives it at one place. With `deviceAccess: owner`, give
 it **a project of its own**. Where it is an Editor, the sessions lose files and terminals of This device, and they stay
