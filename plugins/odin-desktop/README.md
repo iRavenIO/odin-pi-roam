@@ -16,6 +16,7 @@ with **Settings and people**: who has a role in the Desktop sees its apps and it
 | Apps | the things of the place that have a page: Projects, Tasks, Calendar, Knowledge, Contacts, Company, Time, Setup, Automations. Setup fills Company, Contacts and Knowledge from a website and documents. One added later shows by itself |
 | Agents | long-lived agents, made with the Captains plugin |
 | Connections | your own accounts, from the Connections plugin |
+| Claude Code and Codex | how an agent on your own computer comes to work here, with the commands to copy. Shown where the Delegates plugin is installed; also in everybody's own settings |
 | Settings and people | the place's own Settings |
 
 Each app is a plugin of its own. What isn't installed is left out, and nothing here needs it. The apps a Desktop is

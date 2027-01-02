@@ -21,6 +21,7 @@ import { Desktop, DesktopApp } from "../contract.ts";
 import { desktopPlugin } from "../plugin.ts";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
+const DELEGATES = fileURLToPath(new URL("../../../test/delegates-stand-in", import.meta.url));
 const BY = { kind: "plugin", plugin: desktopPlugin.name } as const;
 
 it("opens a new Desktop in its app, with the developer tools off there and on in Pi", async () => {
@@ -83,5 +84,51 @@ it("opens what belongs to all of Pi beside the person's Desktop, and says so whe
 		assert.equal(await browser.evaluate(says("can't show")), false);
 	} finally {
 		await page.close(context);
+	}
+});
+
+it("says how agents outside come in, with this Pi's own address, where it lets them in", async () => {
+	for (const lets of [true, false]) {
+		const page = await openPage(
+			{
+				plugins: lets ? [PLUGIN, DELEGATES] : [PLUGIN],
+				as: owner,
+				viewport: { width: 1200, height: 800, phone: false },
+				allowWarnings: "not ours",
+			},
+			context,
+		);
+		const { browser, server } = page;
+		const says = (words: string) => `document.body.innerText.includes(${JSON.stringify(words)})`;
+		const press = (words: string) =>
+			`[...document.querySelectorAll("nav a")].find((link) => link.innerText.trim() === ${JSON.stringify(words)})`;
+		try {
+			const pi = await server.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const pi = await things.pi({}, ctx);
+				await makeWorkspace(things, Desktop, { workspace: pi, name: "Acme", input: {}, by: BY }, ctx);
+				return pi;
+			}, context);
+			await page.open(`/w/${pi}/-/~settings?app=${DesktopApp}`);
+			await browser.wait(says("Settings and people"));
+			assert.equal(await browser.evaluate(`${press("Claude Code and Codex")} !== undefined`), lets);
+			if (!lets) continue;
+			await browser.evaluate(`${press("Claude Code and Codex")}.click()`);
+			await browser.wait(says("1. Get a code"));
+			const origin = await browser.evaluate("location.origin");
+			for (const line of [
+				`claude mcp add --transport http --scope user pi-room ${origin}/x/delegates`,
+				"claude mcp login pi-room",
+				`codex mcp add pi-room --url ${origin}/x/delegates`,
+				"codex mcp login pi-room",
+			])
+				assert.ok(await browser.evaluate(says(line)), line);
+			await browser.evaluate(
+				`[...document.querySelectorAll("a")].find((link) => link.innerText.trim() === "Open the settings of Global").click()`,
+			);
+			await browser.wait(says("Stand-in row"));
+		} finally {
+			await page.close(context);
+		}
 	}
 });

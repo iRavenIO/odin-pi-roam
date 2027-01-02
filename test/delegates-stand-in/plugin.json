@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "kthkuang.delegates",
+	"version": "0.0.1",
+	"title": "Delegates",
+	"description": "Stands in for the Delegates plugin in a test: its settings row alone."
+}
