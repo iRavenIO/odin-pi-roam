@@ -5,11 +5,13 @@ needs. [README.md](../README.md) says what each part does, [design.md](design.md
 
 ## State
 
-- The last release is `0.3.10`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
+- The last release is `0.3.11`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
   `0.3.8` have no image: their builds were stopped for a later one.
 - It runs in production with every plugin of the README's table turned on.
 - Claude Code works in Pi Roam over Delegates. It listed its project, made a session, sent a message, read the answer,
   and renamed and archived the session.
+- Codex works the same way. Pi and OpenCode bring their own description for the sign-in. omp has none, so the Desktop plugin serves one at
+  `/x/odin.desktop/omp.json`, and omp's settings name it as `oauth.clientId`.
 - Codex is set up the same way, but nobody has signed in with it yet, so no call of its was seen.
 
 ## What to know before a change

@@ -137,7 +137,7 @@ it("leads a person with no role at Pi into the Desktop that is shared with them"
 		await browser.wait(`${says("Today")} && ${says("New chat")}`);
 		assert.ok(await browser.evaluate(`location.pathname.endsWith(${JSON.stringify(shared.to)})`));
 		await browser.evaluate(
-			`[...document.querySelectorAll("nav a")].find((link) => link.innerText.trim() === "Claude Code and Codex").click()`,
+			`[...document.querySelectorAll("nav a")].find((link) => link.innerText.trim() === "Agents on your computer").click()`,
 		);
 		await browser.wait(says("1. Get a code"));
 		assert.equal(
@@ -238,9 +238,9 @@ it("says how agents outside come in, with this Pi's own address, where it lets t
 			}, context);
 			await page.open(`/w/${pi}/-/~settings?app=${DesktopApp}`);
 			await browser.wait(says("Settings and people"));
-			assert.equal(await browser.evaluate(`${press("Claude Code and Codex")} !== undefined`), lets);
+			assert.equal(await browser.evaluate(`${press("Agents on your computer")} !== undefined`), lets);
 			if (!lets) continue;
-			await browser.evaluate(`${press("Claude Code and Codex")}.click()`);
+			await browser.evaluate(`${press("Agents on your computer")}.click()`);
 			await browser.wait(says("1. Get a code"));
 			const origin = await browser.evaluate("location.origin");
 			for (const line of [
@@ -248,8 +248,19 @@ it("says how agents outside come in, with this Pi's own address, where it lets t
 				"claude mcp login pi-room",
 				`codex mcp add pi-room --url ${origin}/x/delegates`,
 				"codex mcp login pi-room",
+				`pi mcp add pi-room --url ${origin}/x/delegates`,
+				"pi mcp login pi-room",
+				`opencode mcp add --global --url ${origin}/x/delegates pi-room`,
+				"opencode mcp auth pi-room",
+				`"clientId":"${origin}/x/odin.desktop/omp.json"`,
+				"/mcp reauth pi-room",
 			])
 				assert.ok(await browser.evaluate(says(line)), line);
+			const described = await fetch(`${origin}/x/odin.desktop/omp.json`);
+			assert.equal(described.status, 200);
+			const { client_id, redirect_uris } = (await described.json()) as Record<string, unknown>;
+			assert.equal(client_id, `${origin}/x/odin.desktop/omp.json`);
+			assert.deepEqual(redirect_uris, ["http://localhost/callback", "http://127.0.0.1/callback"]);
 			await browser.evaluate(
 				`[...document.querySelectorAll("a")].find((link) => link.innerText.trim() === "Open the settings of Global").click()`,
 			);

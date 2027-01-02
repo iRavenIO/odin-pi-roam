@@ -1,4 +1,4 @@
-// The section of a person's own settings that says how Claude Code and Codex on their computer come to work here. The
+// The section of a person's own settings that says how the agents on their computer, such as Claude Code and Codex, come to work here. The
 // way in is the Delegates plugin's, and only the owner can open it; this says so where everybody looks.
 
 import { ButtonLink, CopyButton, Heading, Stack } from "@earendil-works/elanor-react";
@@ -16,6 +16,7 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "./messages.ts";
+import { OMP_CLIENT_PATH } from "./plugin.ts";
 
 export const AGENTS_GUIDE = "outside-agents";
 
@@ -37,6 +38,16 @@ export function commandsFor(origin: string) {
 	return {
 		claude: [`claude mcp add --transport http --scope user ${SERVER} ${address}`, `claude mcp login ${SERVER}`],
 		codex: [`codex mcp add ${SERVER} --url ${address}`, `codex mcp login ${SERVER}`],
+		pi: [`pi mcp add ${SERVER} --url ${address}`, `pi mcp login ${SERVER}`],
+		openCode: [`opencode mcp add --global --url ${address} ${SERVER}`, `opencode mcp auth ${SERVER}`],
+		omp: [
+			JSON.stringify({
+				mcpServers: {
+					[SERVER]: { type: "http", url: address, oauth: { clientId: new URL(OMP_CLIENT_PATH, origin).href } },
+				},
+			}),
+			`/mcp reauth ${SERVER}`,
+		],
 	} as const;
 }
 
@@ -49,7 +60,7 @@ export function AgentsGuide() {
 	if (!delegates) return <RowNote>{t("guideNone")}</RowNote>;
 	if (base.kind === "failed") return <ErrorLine text={base.error} />;
 	if (base.kind !== "ready") return null;
-	const { claude, codex } = commandsFor(base.held.data.host ?? location.origin);
+	const { claude, codex, pi: piLines, openCode, omp } = commandsFor(base.held.data.host ?? location.origin);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	return (
 		<Stack gap="medium">
@@ -68,6 +79,9 @@ export function AgentsGuide() {
 			<Commands title={t("guideClaude")} lines={claude} />
 			<RowNote>{t("guideClaudeApp")}</RowNote>
 			<Commands title={t("guideCodex")} lines={codex} />
+			<Commands title={t("guidePi")} lines={piLines} />
+			<Commands title={t("guideOpenCode")} lines={openCode} />
+			<Commands title={t("guideOmp")} lines={omp} labels={[t("guideOmpFile"), t("guideOmpSignIn")]} />
 			<RowNote>{t("guideEnter")}</RowNote>
 			<Heading level={3}>{t("guideTry")}</Heading>
 			<RowNote>{t("guideTryWhat")}</RowNote>
@@ -79,7 +93,15 @@ export function AgentsGuide() {
 	);
 }
 
-function Commands({ title, lines }: { readonly title: string; readonly lines: readonly string[] }) {
+function Commands({
+	title,
+	lines,
+	labels,
+}: {
+	readonly title: string;
+	readonly lines: readonly string[];
+	readonly labels?: readonly string[];
+}) {
 	const { t } = useMessages(messages);
 	return (
 		<>
@@ -90,7 +112,7 @@ function Commands({ title, lines }: { readonly title: string; readonly lines: re
 						control={<CopyButton aria-label={t("guideCopy", line)} copiedLabel={t("guideCopied")} value={line} />}
 						description={<code>{line}</code>}
 						key={line}
-						label={t(at === 0 ? "guideAdd" : "guideSignIn")}
+						label={labels?.[at] ?? t(at === 0 ? "guideAdd" : "guideSignIn")}
 					/>
 				))}
 			</RowList>

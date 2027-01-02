@@ -6,11 +6,18 @@
 import { contribute, defineFacet, type KindName, ThingsList, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { PLUGIN_SWITCHES, PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
-import { ServerRuntime, serveSelections, ThingKinds, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	Http,
+	ServerRuntime,
+	serveSelections,
+	ThingKinds,
+	Things,
+	workspaceServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { CODING_SWITCHES, CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { APPS, CALENDAR, Desktop, DesktopApp, RecentChats } from "./contract.ts";
-import { desktopPlugin } from "./plugin.ts";
+import { desktopPlugin, OMP_CLIENT_PATH } from "./plugin.ts";
 
 export default defineFacet((host) => {
 	/** The kinds this Pi has now. */
@@ -21,6 +28,29 @@ export default defineFacet((host) => {
 		const running = self.registry(ServerRuntime);
 		runtime = () => running.value;
 		installed = () => [...kinds.value.keys()];
+		return {};
+	});
+	contribute(host, desktopPlugin.id("http"), (self) => {
+		self.contribute(Http, {
+			routes: {
+				// Public, since the sign-in of outside agents reads it as a stranger. It may send people back to their own computer only.
+				[`GET ${OMP_CLIENT_PATH}`]: {
+					public: true,
+					handler: async ({ origin }) => ({
+						kind: "json",
+						value: {
+							client_id: `${origin}${OMP_CLIENT_PATH}`,
+							client_name: "omp",
+							application_type: "native",
+							redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"],
+							grant_types: ["authorization_code", "refresh_token"],
+							response_types: ["code"],
+							token_endpoint_auth_method: "none",
+						},
+					}),
+				},
+			},
+		});
 		return {};
 	});
 	serveSelections(host, [RecentChats]);
