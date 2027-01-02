@@ -1,0 +1,30 @@
+--- a/messages.ts
++++ b/messages.ts
+@@ -27,7 +27,7 @@
+ 		participantMay: "Reads and messages sessions, stops them and answers their questions.",
+ 		editorMay:
+ 			"Runs projects and sessions: makes, messages, stops, renames, archives and restores them. In what it made, it may also give sessions the role Admin for a while.",
+-		risk: "Whoever can message a session can have it run commands on this computer. Give a delegate only the places it needs.",
++		risk: "Whoever can message a session can have it run commands on this computer. Give a delegate only the places it needs. Where only the owner may use this computer, the sessions in a place with a delegate as Editor lose its files and terminals for good: make a project for the delegate.",
+ 		go: "Get a code",
+ 		howTo: (name: string) => `Add this address to ${name} as an MCP server. It opens a page that asks for the code.`,
+ 		address: "MCP address",
+--- a/oauth.ts
++++ b/oauth.ts
+@@ -11,6 +11,8 @@
+ 
+ const ISSUER_PATH = MCP_PATH;
+ const RESOURCE_PATH = `${MCP_PATH}/oauth-protected-resource`;
++/** Where RFC 9728 puts the same as `RESOURCE_PATH`. Claude Code asks here, whatever the 401 names. */
++const RESOURCE_WELL_KNOWN = `/.well-known/oauth-protected-resource${MCP_PATH}`;
+ const AUTHORIZE_PATH = `${MCP_PATH}/authorize`;
+ const TOKEN_PATH = `${MCP_PATH}/token`;
+ /**
+@@ -148,6 +150,7 @@
+ 
+ export const oauthRoutes: Readonly<Record<string, HttpRouteOptions>> = {
+ 	[`GET ${RESOURCE_PATH}`]: open(resource),
++	[`GET ${RESOURCE_WELL_KNOWN}`]: open(resource),
+ 	[`GET ${METADATA_PATH}`]: open(metadata),
+ 	[`GET ${AUTHORIZE_PATH}`]: open(authorize),
+ 	[`POST ${AUTHORIZE_PATH}`]: open(authorize),

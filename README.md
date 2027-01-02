@@ -70,6 +70,7 @@ read a new version before it goes in there.
 | `dir:/opt/plugins/calendar` | [Calendar](https://github.com/monk3yd/pi-roam-calendar) `2d3c40f` | MIT | a calendar with its own events and ICS feeds |
 | `dir:/opt/plugins/stack/plugins/pi-roam-automations` | [Automations](https://github.com/Yoliani/pi-roam-stack) `78f42c9` | MIT | work on a clock, and reminders |
 | `dir:/opt/plugins/stack/plugins/pi-roam-captains` | Captains, same repository | MIT | long-lived agents |
+| `dir:/opt/plugins/delegates` | [Delegates](https://github.com/KthKuang/pi-roam-delegates) 0.2.0 | MIT | Claude Code, Codex and other agents outside work here over MCP |
 
 Pi Roam builds every plugin at its start. With all of these it needed 3 GiB for that and 0.4 GiB afterwards, so give the
 guest a memory limit of 4Gi.
@@ -95,6 +96,26 @@ The patch also tells an agent what to do when Google Calendar refuses a whole sp
 for each day on its own.
 
 The patch brings its tests: apply it to a clone of Connections and run `npm test`.
+
+### Claude Code and Codex from outside
+
+Delegates lets an agent on somebody's own computer use projects and sessions here. An owner makes the access: Settings of
+Global, This Pi, Delegates, Connect a delegate. That gives a code, which works once for 10 minutes. Then, on the computer:
+
+```sh
+claude mcp add --transport http --scope user pi-room https://<host>/x/delegates
+claude mcp login pi-room
+
+codex mcp add pi-room --url https://<host>/x/delegates
+```
+
+Both open a page that asks for the code. The Claude app on the same computer reads the same settings as `claude`.
+
+Such an agent is a person of its own here, with the role the owner gives it at one place. With `deviceAccess: owner`, give
+it **a project of its own**. Where it is an Editor, the sessions lose files and terminals of This device, and they stay
+without them after the agent is gone. Given Global, that is every session.
+
+`image/delegates-claude-code.patch` adds the address at which Claude Code looks for the sign-in, and says the above in the form.
 
 ## Saga
 

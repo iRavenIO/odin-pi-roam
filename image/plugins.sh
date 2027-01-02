@@ -26,3 +26,7 @@ get "$1" calendar https://codeload.github.com/monk3yd/pi-roam-calendar/tar.gz/2d
 	1d721c6a6a613baab1745c56516b55ac44edd59cc72c7cfea268e67495940640
 get "$1" wizards-themes https://codeload.github.com/matthias/pi-roam-wizards-themes/tar.gz/de34e913bb52f83dea3e1e087e44bba30de64623 \
 	825931012886c226f7f9d970662681374f6ae78afea96ca5f126af363041b5c1
+get "$1" delegates https://registry.npmjs.org/@kthkuang/pi-roam-delegates/-/pi-roam-delegates-0.2.0.tgz \
+	9c3e75b881c2d669358c57b070d52d12d7a083eaa58817dd1c7106638e73679a
+# Ours until its maker takes it: Claude Code finds the sign-in, and the form says what a delegate does to This device.
+patch -p1 --forward --fuzz=0 -d "$1/delegates" < "$(dirname "$0")/delegates-claude-code.patch"
