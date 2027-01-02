@@ -5,5 +5,13 @@
 	"title": "Desktop",
 	"description": "A workspace for business work beside Coding: today, an inbox, the company's apps and chats with agents that have no coding tools.",
 	"icon": "apps",
-	"requires": ["pi.coding", "pi.control", "pi.sessions", "pi.terminals", "pi.tools", "pi.transcript"]
+	"requires": [
+		"pi.agent-to-agent",
+		"pi.coding",
+		"pi.control",
+		"pi.sessions",
+		"pi.terminals",
+		"pi.tools",
+		"pi.transcript"
+	]
 }

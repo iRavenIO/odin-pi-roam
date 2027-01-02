@@ -12,6 +12,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { PLUGIN_SWITCHES, PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
@@ -51,6 +52,8 @@ it("opens a new Desktop in its app, with the developer tools off there and on in
 				[CODING_SWITCHES, TERMINAL_SWITCHES, PLUGIN_SWITCHES].map((names) => [...names].sort()),
 			);
 			assert.deepEqual(await off(pi), [[], [], []]);
+			const network = await ctx.get(MessagesKind.contract, await toolsAt(MessagesKind, made.workspace));
+			assert.deepEqual(network.disabled!.value, [], "the Desktop's agents have a network of their own");
 		}, context);
 		assert.deepEqual(server.errors, []);
 	} finally {
