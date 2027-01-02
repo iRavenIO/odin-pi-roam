@@ -120,7 +120,17 @@ it("leads a person with no role at Pi into the Desktop that is shared with them"
 	const { browser } = page;
 	const says = (words: string) => `document.body.innerText.includes(${JSON.stringify(words)})`;
 	try {
-		await page.open(`/?app=${DesktopApp}`);
+		await page.open("/");
+		await browser.wait(`${says("Welcome")} && ${says("Desktop")}`);
+		assert.deepEqual(
+			await browser.evaluate(
+				`[...document.querySelectorAll("[data-home-app] a")].map((tile) => tile.innerText.trim())`,
+			),
+			["Coding", "Desktop"],
+		);
+		await browser.evaluate(
+			`[...document.querySelectorAll("[data-home-app] a")].find((tile) => tile.innerText.trim() === "Desktop").click()`,
+		);
 		await browser.wait(`${says("Today")} && ${says("New chat")}`);
 		assert.ok(await browser.evaluate(`location.pathname.endsWith(${JSON.stringify(shared.to)})`));
 		await browser.evaluate(
