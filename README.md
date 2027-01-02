@@ -97,8 +97,12 @@ for each day on its own.
 
 The patch brings its tests: apply it to a clone of Connections and run `npm test`.
 
-Calendar has a patch too, `image/calendar-public-only.patch`. A feed leads to the public internet only, also after a redirect
+Calendar has a patch too, `image/calendar.patch`. A feed leads to the public internet only, also after a redirect
 or a name that changes. Without it, anybody with a calendar could make the server call addresses only the server reaches.
+
+The patch also lets each place have a calendar of its own, and the nearest applies. People need the role Editor to open one.
+Pi's own calendar is for those with a role at Pi itself, no longer for everybody who shares any place in it. And an open
+page follows a change at once.
 
 ### Claude Code and Codex from outside
 

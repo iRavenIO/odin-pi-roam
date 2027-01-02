@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "monk3yd.calendar",
+	"version": "0.0.1",
+	"title": "Calendar",
+	"description": "Stands in for the Calendar plugin in a test: one calendar for all of Pi, and one a place may have instead."
+}

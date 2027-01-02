@@ -18,11 +18,13 @@ import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { openPage, owner, person, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { CODING_SWITCHES, CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
-import { Desktop, DesktopApp } from "../contract.ts";
+import { Calendar } from "../../../test/calendar-stand-in/contract.ts";
+import { CALENDAR, Desktop, DesktopApp } from "../contract.ts";
 import { desktopPlugin } from "../plugin.ts";
 
 const PLUGIN = fileURLToPath(new URL("..", import.meta.url));
 const DELEGATES = fileURLToPath(new URL("../../../test/delegates-stand-in", import.meta.url));
+const CALENDAR_PLUGIN = fileURLToPath(new URL("../../../test/calendar-stand-in", import.meta.url));
 const BY = { kind: "plugin", plugin: desktopPlugin.name } as const;
 
 it("opens a new Desktop in its app, with the developer tools off there and on in Pi", async () => {
@@ -130,6 +132,45 @@ it("leads a person with no role at Pi into the Desktop that is shared with them"
 			false,
 			"no way to a page closed to them",
 		);
+	} finally {
+		await page.close(context);
+	}
+});
+
+it("gives a Desktop a calendar of its own, and nobody in it the one of all of Pi", async () => {
+	const page = await openPage(
+		{
+			plugins: [PLUGIN, CALENDAR_PLUGIN],
+			as: owner,
+			viewport: { width: 1200, height: 800, phone: false },
+			allowWarnings: "not ours",
+		},
+		context,
+	);
+	const { browser, server } = page;
+	try {
+		assert.equal(Calendar.name, CALENDAR);
+		const { pi, team, ours } = await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const pi = await things.pi({}, ctx);
+			const made = await makeWorkspace(things, Desktop, { workspace: pi, name: "Team", input: {}, by: BY }, ctx);
+			const team = made.workspace;
+			const { list } = await ctx.get(ThingsList, { workspace: team, kind: Calendar.name, from: "here" });
+			const { rows } = await until(list, ({ rows }) => rows.length === 1, within("the Desktop's calendar", ctx));
+			return { pi, team, ours: rows[0]!.thing };
+		}, context);
+		const sue = await server.client(await person(server, { name: "Sue", in: [team] }, context), context);
+		const { list } = await sue.get(ThingsList, { workspace: team, kind: Calendar.name, from: "" }, context);
+		const { rows } = await until(list, ({ rows }) => rows.length > 0, within("what Sue sees", context));
+		assert.deepEqual(
+			rows.map(({ thing }) => thing),
+			[ours],
+		);
+		await page.open(`/w/${pi}/${team}?app=${DesktopApp}`);
+		const links = `[...document.querySelectorAll("nav a")].filter((link) => link.innerText.trim() === "Calendar")`;
+		await browser.wait(`${links}.length > 0`);
+		assert.equal(await browser.evaluate(`${links}.length`), 1, "the owner may open both, and the sidebar has one");
+		assert.ok(await browser.evaluate(`${links}[0].href.includes(${JSON.stringify(ours)})`));
 	} finally {
 		await page.close(context);
 	}
