@@ -179,12 +179,131 @@ index 696eab7..74113d1 100644
  		exchange(service, sending, client, code, redirect, verifier, interaction.signal),
  	);
  }
+diff --git a/plugins/connections/server/oauth.ts b/plugins/connections/server/oauth.ts
+index 63728d2..b9b786f 100644
+--- a/plugins/connections/server/oauth.ts
++++ b/plugins/connections/server/oauth.ts
+@@ -16,6 +16,7 @@ import { portProblem, SignInProblem } from "./come-back.ts";
+ import { publicFetch } from "./net.ts";
+ import type { AppTokens } from "./own-app.ts";
+ import { RECEIVED } from "./return-page.ts";
++import { awaitWebReturn, ownWebReturn } from "./web-return.ts";
+ 
+ /** Pi's own description of itself, for services that read one instead of registering it. */
+ const DOCUMENTS: McpClientMetadataDocuments = {
+@@ -57,7 +58,44 @@ async function aboutAddress(url: string, ...[asked, init]: Parameters<typeof pub
+ 	return undefined;
+ }
+ 
+-export async function signInAtService(
++/** What a sign-in needs of the place its browser comes back to: this machine, or this Pi's own host name. */
++type Listening = Awaited<ReturnType<typeof listenForLoopbackSignIn>>["callback"];
++type Return = Pick<Listening, "close" | "waitForCallback">;
++
++function webCallback(redirect: string): Return {
++	let close = () => {};
++	return {
++		async waitForCallback(state) {
++			const local = awaitWebReturn(redirect, state);
++			close = local.close;
++			const { searchParams } = await local.back;
++			const code = searchParams.get("code");
++			if (!code) throw new SignInProblem("notAllowed");
++			const iss = searchParams.get("iss");
++			return { code, state, ...(iss ? { iss } : {}) };
++		},
++		close: async () => close(),
++	};
++}
++
++export async function signInAtService(...asked: Parameters<typeof signInComingBack>): Promise<McpOAuthState> {
++	const [url, interaction, own] = asked;
++	// An app of one's own is registered with the address on this machine that the form names.
++	const web = own?.app || own?.localhost ? undefined : ownWebReturn();
++	if (web === undefined) return signInComingBack(url, interaction, own);
++	try {
++		return await signInComingBack(url, interaction, own, web);
++	} catch (error) {
++		// Some services register only programs on a person's own machine. There the page's address is pasted by hand.
++		if (!(error instanceof WebRefused)) throw error;
++		return signInComingBack(url, interaction, own);
++	}
++}
++
++/** The service took no sign-in that comes back to a host name. Nobody was sent there yet. */
++class WebRefused extends Error {}
++
++async function signInComingBack(
+ 	url: string,
+ 	{ notify, prompt, signal }: CredentialInteraction,
+ 	/** The person's app, if one is needed, and what to ask for. */
+@@ -67,6 +105,7 @@ export async function signInAtService(
+ 		/** The service wants `localhost` in the return address. */
+ 		readonly localhost?: boolean | undefined;
+ 	} = {},
++	web?: string,
+ ): Promise<McpOAuthState> {
+ 	let state: McpOAuthState | undefined;
+ 	const store: McpOAuthServerStore = {
+@@ -98,28 +137,34 @@ export async function signInAtService(
+ 	};
+ 	// A browser may ask for the page twice. Pi's client no longer knows the second one, but nothing went wrong.
+ 	let received = false;
+-	const { callback, redirectUrl } = await listenForLoopbackSignIn({
+-		...client,
+-		renderPage: ({ ok }) => {
+-			received ||= ok;
+-			return received ? RECEIVED : returnPageHtml("failed");
+-		},
+-	}).catch((error: unknown) => {
+-		throw portProblem(error);
+-	});
++	const { callback, redirectUrl }: { callback: Return; redirectUrl: string } =
++		web === undefined
++			? await listenForLoopbackSignIn({
++					...client,
++					renderPage: ({ ok }) => {
++						received ||= ok;
++						return received ? RECEIVED : returnPageHtml("failed");
++					},
++				}).catch((error: unknown) => {
++					throw portProblem(error);
++				})
++			: { callback: webCallback(web), redirectUrl: web };
++	let sent = false;
+ 	try {
+ 		const options = { ...client, redirectUrl, signal, fetch: watching };
+ 		const authorization = await startMcpSignIn(options);
+ 		if (authorization.kind === "redirect") {
+ 			// The person's browser opens it: a web page, nothing else.
+ 			if (URL.parse(authorization.authorizationUrl)?.protocol !== "https:") throw new SignInProblem("unfinished");
++			sent = true;
+ 			notify({
+ 				type: "auth_url",
+ 				url: authorization.authorizationUrl,
+ 				instructions: "Sign in on the service's page, then come back to Pi.",
+ 			});
+ 			const response = await waitForLoopbackSignIn({
+-				callback,
++				// It uses these two alone.
++				callback: callback as Listening,
+ 				authorization,
+ 				promptForRedirectUrl: (until) =>
+ 					prompt({
+@@ -137,6 +182,7 @@ export async function signInAtService(
+ 		// Never the service's own words: they may repeat what was sent.
+ 		if (error instanceof SignInProblem) throw error;
+ 		if (error instanceof McpSignInCancelledError) throw new SignInProblem("stopped");
++		if (web !== undefined && !sent && !signal.aborted) throw new WebRefused();
+ 		throw new SignInProblem(refused ? "wrongApp" : "unfinished");
+ 	} finally {
+ 		await callback.close();
 diff --git a/plugins/connections/server/web-return.ts b/plugins/connections/server/web-return.ts
 new file mode 100644
-index 0000000..313f0ed
+index 0000000..67b727e
 --- /dev/null
 +++ b/plugins/connections/server/web-return.ts
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,60 @@
 +// The browser's way back to a Pi that people reach at a host name: a public route at that name. The name is the one
 +// Pi's server was started with (`--public-host`) or that a plugin allows; nothing here holds one of its own.
 +import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
@@ -202,6 +321,12 @@ index 0000000..313f0ed
 +/** The return address of this Pi that `registered` holds; none: the key was made for another place. */
 +export const webReturn = (registered: readonly string[]): string | undefined =>
 +	[...hosts()].map((host) => `https://${host}${WEB_RETURN_PATH}`).find((address) => registered.includes(address));
++
++/** The return address of this Pi for a service it registers at by itself; none: people open it on its own machine. */
++export const ownWebReturn = (): string | undefined => {
++	const [host] = hosts();
++	return host === undefined ? undefined : `https://${host}${WEB_RETURN_PATH}`;
++};
 +
 +/** Waits for the browser to come back to `redirect` with `state`. */
 +export function awaitWebReturn(redirect: string, state: string) {
@@ -269,6 +394,28 @@ index ba17c9b..b9e645a 100644
  	"wrongAppId",
  	"notAnAppId",
  ]);
+diff --git a/test/fake-web.ts b/test/fake-web.ts
+index cacb9d3..a845afb 100644
+--- a/test/fake-web.ts
++++ b/test/fake-web.ts
+@@ -60,6 +60,8 @@ export class FakeWeb {
+ 	/** The client ID of the app that is registered at own.example.com. */
+ 	app = "my-app";
+ 	registered: Json[] = [];
++	/** Whether only programs on a person's own machine may register. */
++	loopbackOnly = false;
+ 	/** What a tool answers as data, by its name. */
+ 	structured: { [tool: string]: (args: Json) => Json } = {};
+ 	/** The permission a tool at the service with a sign-in is refused for, by the tool's name. */
+@@ -253,6 +255,8 @@ export class FakeWeb {
+ 					});
+ 				if (pathname === "/register") {
+ 					const asked = JSON.parse(body) as Json;
++					if (this.loopbackOnly && !String(asked.redirect_uris).startsWith("http://127.0.0.1:"))
++						return json({ error: "invalid_redirect_uri" }, 400);
+ 					this.registered.push(asked);
+ 					return json({ ...asked, client_id: "client-1" }, 201);
+ 				}
 diff --git a/test/hosted/plugin.json b/test/hosted/plugin.json
 new file mode 100644
 index 0000000..03506f9
@@ -296,10 +443,10 @@ index 0000000..29e63b1
 +});
 diff --git a/test/web-return.test.ts b/test/web-return.test.ts
 new file mode 100644
-index 0000000..abf5e5f
+index 0000000..ec82a23
 --- /dev/null
 +++ b/test/web-return.test.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,161 @@
 +// A Pi at a host name: with a key made for a web page, Google sends the browser back to that name.
 +import assert from "node:assert/strict";
 +import { get } from "node:http";
@@ -313,9 +460,10 @@ index 0000000..abf5e5f
 +	type TestServer,
 +	testServer,
 +} from "@earendil-works/pi-roam/v1/testing";
-+import { type ConnectionsId, ConnectionsKind } from "../plugins/connections/contract.ts";
-+import { connecting } from "./connect.ts";
++import { type ConnectionsId, ConnectionsKind, Mine } from "../plugins/connections/contract.ts";
++import { connecting, follow } from "./connect.ts";
 +import { CLIENT, FakeGoogle } from "./fake-google.ts";
++import { FakeWeb } from "./fake-web.ts";
 +
 +const ROOTS = ["../plugins/connections/", "./hosted/"].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 +const BACK = "https://pi.example.com/connections/callback";
@@ -382,7 +530,7 @@ index 0000000..abf5e5f
 +	await t?.close(context);
 +	google.uninstall();
 +});
-+const { connect, statusIs } = connecting(() => ({ google, owner, place, t, thing }));
++const { as, connect, statusIs } = connecting(() => ({ google, owner, place, t, thing }));
 +const withFile = (file: string, state?: string) =>
 +	connect("gmail", undefined, state, "page", { own: { address: google.address, file } });
 +
@@ -410,4 +558,53 @@ index 0000000..abf5e5f
 +		google.authorized.at(-1)?.searchParams.get("redirect_uri") ?? "",
 +		/^http:\/\/127\.0\.0\.1:\d+\/callback$/,
 +	);
++});
++
++/** Signs in at a service where Pi registers by itself, and tells where its page sent the browser. */
++async function signInAlone(web: FakeWeb, answer: Record<string, string> = { code: "c" }) {
++	await web.install();
++	try {
++		let asked = "";
++		let status = 0;
++		const failure = await as(owner, async (ctx) => {
++			const mine = await ctx.get(Mine, {});
++			const { added } = await mine.look({ url: "https://sign.example.com/mcp" }, ctx);
++			const attempt = await mine.startSignIn({ service: added.service, method: "page", added }, ctx);
++			return follow(
++				attempt,
++				async ({ notices }) => {
++					const page = new URL(notices.find((notice) => notice.type === "auth_url")!.url);
++					asked = page.searchParams.get("redirect_uri")!;
++					const back = new URL(asked);
++					back.search = new URLSearchParams({ ...answer, state: page.searchParams.get("state")! }).toString();
++					status = back.protocol === "https:" ? await visit(back) : (await fetch(back)).status;
++				},
++				ctx,
++			);
++		});
++		return { asked, failure, status };
++	} finally {
++		web.uninstall();
++	}
++}
++
++it("comes back to the host name from a service where Pi registers by itself", async () => {
++	const web = new FakeWeb();
++	assert.deepEqual(await signInAlone(web), { asked: BACK, failure: undefined, status: 200 });
++	assert.deepEqual(
++		web.registered.map((one) => one.redirect_uris),
++		[[BACK]],
++	);
++});
++
++it("says so when the person says no on the service's page", async () => {
++	assert.equal((await signInAlone(new FakeWeb(), { error: "access_denied" })).failure, "notAllowed");
++});
++
++it("comes back to this machine where a service registers nothing else", async () => {
++	const web = new FakeWeb();
++	web.loopbackOnly = true;
++	const { asked, failure } = await signInAlone(web);
++	assert.match(asked, /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
++	assert.equal(failure, undefined);
 +});

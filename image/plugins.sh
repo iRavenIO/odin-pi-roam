@@ -11,6 +11,11 @@ get() {
 }
 get "$1" wizards-apps https://github.com/matthias/pi-roam-wizards-apps/releases/download/v0.1.4/wizards-apps.tar.gz \
 	0b4692a9098f1c3219be1c4a2dddfa6b6c97c7f38f573a6fbd64f3236c9d6313
+# Without its tile on the home page: that opens a second organization, with its own workspace, beside Desktop's. Pi Roam
+# refuses to start when a policy denies one plugin of a source it names, so the list of the package leaves it out.
+grep -q '"plugins/home",' "$1/wizards-apps/package.json"
+sed -i '/"plugins\/home",/d' "$1/wizards-apps/package.json"
+rm -r "$1/wizards-apps/plugins/home"
 get "$1" connections https://codeload.github.com/matthias/pi-roam-connections/tar.gz/f87a62e905e7f7724a6a8325f79ebe575e54405e \
 	22405d7d6128f8a8530b3b91c69f80126e2723c255a06f8a015e06cf950a7610
 # Ours until its maker takes it: a key made for a web page brings people back to this Pi's host name.
