@@ -41,7 +41,7 @@
 +++ b/contract.ts
 @@ -1,4 +1,4 @@
 -import { type IdOf, method, obj, participant, str, unknown, viewer } from "@earendil-works/pi-roam/v1";
-+import { editor, type IdOf, method, obj, participant, str, unknown, viewer } from "@earendil-works/pi-roam/v1";
++import { admin, editor, type IdOf, method, obj, participant, str, unknown, viewer } from "@earendil-works/pi-roam/v1";
  import { messages } from "./messages.ts";
  import { calendarPlugin } from "./plugin.ts";
  
@@ -60,7 +60,7 @@
  		},
  		edit: {
  			label: messages.message("tickEdit"),
-@@ -154,10 +156,13 @@
+@@ -154,10 +156,15 @@
  				"importIcs",
  				"saveSettings",
  			],
@@ -72,6 +72,8 @@
 +	// One for each place: the nearest applies, so those who share a place have its calendar and not the one of all of Pi.
 +	override: true,
 +	make: { atLeast: editor, for: "people" },
++	// Whoever may share a place says whether the one above is on in it: on, it is open to the agents there.
++	placeAtLeast: admin,
  	seed: { name: "Calendar", input: {} },
  });
  
