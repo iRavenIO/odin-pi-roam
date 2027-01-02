@@ -82,6 +82,7 @@ export function AgentsGuide() {
 			<Commands title={t("guidePi")} lines={piLines} />
 			<Commands title={t("guideOpenCode")} lines={openCode} />
 			<Commands title={t("guideOmp")} lines={omp} labels={[t("guideOmpFile"), t("guideOmpSignIn")]} />
+			<RowNote>{t("guideOmpMerge")}</RowNote>
 			<RowNote>{t("guideEnter")}</RowNote>
 			<Heading level={3}>{t("guideTry")}</Heading>
 			<RowNote>{t("guideTryWhat")}</RowNote>

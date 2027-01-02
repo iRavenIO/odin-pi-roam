@@ -5,7 +5,7 @@ needs. [README.md](../README.md) says what each part does, [design.md](design.md
 
 ## State
 
-- The last release is `0.3.11`. It carries Pi Roam 1.12.0. `main` and the release hold the same code. The tags `0.3.7` and
+- The last release is `0.3.11`. It carries Pi Roam 1.12.0. `main` is ahead by one text of the guide. The tags `0.3.7` and
   `0.3.8` have no image: their builds were stopped for a later one.
 - It runs in production with every plugin of the README's table turned on.
 - Claude Code works in Pi Roam over Delegates. It listed its project, made a session, sent a message, read the answer,
